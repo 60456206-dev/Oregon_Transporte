@@ -1,0 +1,488 @@
+================================================================================
+GUÍA TÉCNICA DE COMPRENSIÓN INTEGRAL DEL PROYECTO: PUNOFLOW
+Sistema Web de Detección de Congestión y Redirección Diferenciada de Vehículos
+Menores (Combis y Colectivos) para la Ciudad de Puno, Perú
+================================================================================
+
+--------------------------------------------------------------------------------
+1. PROPÓSITO Y PROBLEMA QUE RESUELVE EL PROYECTO
+--------------------------------------------------------------------------------
+PunoFlow (nombre de trabajo configurable en src/lib/brand.ts; nombre de paquete
+"puno-traffic-management") es una plataforma web interactiva desarrollada en
+Next.js (App Router) y TypeScript orientada a modelar, detectar y mitigar la
+congestión vehicular urbana en Puno, Perú (3,827 m.s.n.m.).
+
+El diagnóstico urbano que sustenta el sistema (documentado en
+docs/INVESTIGACION_TRAFICO_PUNO.md) identifica cuatro causas estructurales:
+  1. Geografía confinada: el casco histórico (Cercado) está encajonado entre
+     los cerros Huajsapata/Azoguini al oeste y la Bahía Interior del Lago
+     Titicaca al este, con calles coloniales de un solo carril efectivo.
+  2. Superposición de rutas: entre 45 y 48 empresas (+50 rutas RTU, ~15% de
+     informalidad estimada) operan camionetas rurales M2 (combis) y colectivos.
+     Las rutas largas (ej. Alto Puno <-> Salcedo/Jayllihuaya) atraviesan las
+     mismas cuadras céntricas que las rutas locales pese a no tener paradas
+     obligatorias allí.
+  3. Eventos recurrentes y estacionales predecibles: Feria Sabatina en Av. El
+     Sol (todos los sábados), Festividad Virgen de la Candelaria (febrero),
+     Aniversario de Puno y Todos los Santos (noviembre), picos académicos de
+     colegios y de la UNA Puno (>19,000 estudiantes) y temporada de lluvias
+     altiplánicas (diciembre-marzo), que provocan aniegos y pérdida de
+     capacidad vial.
+  4. Desequilibrio de uso vial: arterias de alta capacidad como Av. Costanera
+     y Av. Circunvalación permanecen subutilizadas (LOS B-C) mientras los ejes
+     estructuradores (Av. El Sol, Av. Simón Bolívar, Av. La Torre, Av. Floral,
+     Jr. Tacna) colapsan a niveles LOS E-F (<10-12 km/h).
+
+Aporte central del sistema:
+En lugar de aplicar un desvío uniforme a toda la flota (lo que dejaría sin
+servicio a mercados y hospitales del centro o trasladaría el atasco a otra
+avenida), el proyecto implementa un algoritmo de "Redirección Diferenciada
+Consciente de Paradas con Balanceo Iterativo de Carga":
+  - Extrae prioritariamente a las RUTAS LARGAS hacia corredores periféricos de
+    alivio (Av. Costanera y Av. Circunvalación).
+  - Rebalancea RUTAS INTERMEDIAS por corredores paralelos respetando sus hubs
+    obligatorios (UNA Puno, Terminal Terrestre, Mercado Laykakota).
+  - Preserva el 100% de las paradas obligatorias de las RUTAS CORTAS/LOCALES
+    (Mercado Central, Hospital Regional, Plaza de Armas), ejecutando únicamente
+    micro-desvíos alrededor de cuadras saturadas o cerradas.
+
+--------------------------------------------------------------------------------
+2. STACK TECNOLÓGICO Y ARQUITECTURA GENERAL
+--------------------------------------------------------------------------------
+Stack principal (definido en package.json):
+  - Framework web:     Next.js 15.5.12 (App Router) + React 19.1.0
+  - Lenguaje:          TypeScript 5.8.3 (tipado estricto en todo el dominio)
+  - Estilos:           Tailwind CSS 4.1.7 + variables CSS en src/app/globals.css
+  - Cartografía real:  Leaflet 1.9.4 (tiles oscuros CARTO / OpenStreetMap)
+  - Gráficos:          Recharts 2.15.3 (curva horaria de saturación)
+  - Iconografía:       Lucide React 1.82.0
+  - Nota técnica:      @google/genai 3.6.1 figura en package.json, pero NO se
+                       importa en src/. El motor actual es 100% matemático y
+                       determinístico (no depende de APIs externas ni IA).
+
+Principio arquitectónico (Separación en 5 capas):
+  Capa 1 - Contratos de Datos (src/types/traffic.ts)
+    Define todas las interfaces del dominio: nodos, aristas, rutas RTU,
+    incidentes, eventos históricos, configuración y salida de simulación.
+
+  Capa 2 - Base de Conocimiento de Puno (src/data/)
+    * punoNetwork.ts:  Grafo vial real (32 nodos WGS84 + 54 tramos).
+    * punoRoutes.ts:   Flota inicial (8 líneas RTU clasificadas en 3 perfiles).
+    * punoSchedule.ts: Cronograma anual (12 eventos) + curva horaria 05:00-22:00.
+
+  Capa 3 - Núcleo Lógico Puro (src/lib/)
+    * routingEngine.ts: Motor matemático puro (BPR, LOS, Dijkstra segmentado,
+                        costo diferenciado, balanceo iterativo, alertas y KPIs).
+                        No depende de React ni del DOM, por lo que corre igual
+                        en el navegador y en el servidor (API Route).
+    * storage.ts:       Persistencia local en navegador (localStorage) con
+                        validación de tipos e importación/exportación JSON.
+    * formatters.ts:    Funciones auxiliares de formato horario, colores LOS y
+                        etiquetas legibles de jerarquía vial y clase de ruta.
+    * brand.ts:         Metadatos centralizados de identidad y nombre provisional.
+
+  Capa 4 - Estado y Orquestación (src/hooks/ y src/app/api/)
+    * useTrafficWorkbench.ts: Hook maestro del cliente que une datos base,
+      cambios del usuario, localStorage, presets de calendario y ejecución
+      memoizada del motor.
+    * api/simulate/route.ts:  Endpoint REST (GET y POST /api/simulate) para
+      consumir el mismo motor desde el servidor o pruebas automatizadas.
+
+  Capa 5 - Interfaz de Usuario (src/app/ y src/components/)
+    * layout.tsx / page.tsx / loading.tsx / error.tsx: Esqueleto App Router.
+    * TrafficAppShell.tsx: Cabecera fija y navegador de las 4 vistas principales.
+    * SimulationWorkspace.tsx + simulation/{EdgeInspectorCard,RouteDecisionCard}
+      + PunoVectorMap.tsx + PunoLeafletMap.tsx: Módulo operativo principal.
+    * ScheduleView.tsx: Calendario histórico, heatmap mensual y gráfica horaria.
+    * DataStudioView.tsx: CRUD de incidentes, rutas RTU, eventos y JSON.
+    * PresentationDeckView.tsx: Modo exposición integrado (5 diapositivas).
+
+--------------------------------------------------------------------------------
+3. MODELADO DE DATOS DEL DOMINIO (QUÉ REPRESENTA CADA ESTRUCTURA)
+--------------------------------------------------------------------------------
+Todos los tipos residen en src/types/traffic.ts. Para entender el proyecto basta
+comprender 6 entidades clave:
+
+3.1. Red Vial (RoadNode y RoadEdge en src/data/punoNetwork.ts)
+  - 32 RoadNode (intersecciones/hitos reales con lat/lng WGS84):
+    Agrupados en 7 zonas: norte, universitario, centro_historico, comercial,
+    riberena, periferia_oeste y sur. Ejemplos: alto_puno, una_puno,
+    mercado_bellavista, estadio_torres_belon, mercado_central, plaza_armas,
+    hospital_butron, mercado_laykakota, terminal_terrestre, salcedo_tepro,
+    jayllihuaya.
+  - 54 RoadEdge (tramos bidireccionales):
+    Cada tramo tiene: calle (streetName), jerarquía (RoadHierarchy), carriles,
+    capacidad nominal (capacityVehPerHour), velocidad a flujo libre
+    (freeFlowSpeedKmh), distancia en km (calculada con fórmula de Haversine
+    multiplicada por un factor de curvatura urbana de 1.18), demanda base
+    relativa (baseDemandFactor) y vulnerabilidad a lluvia (rainVulnerability).
+  - Jerarquías viales (4 niveles):
+    1. arterial_periferica:    Av. Costanera, Av. Circunvalación (3-4 carriles,
+                               1250-1650 veh/h, 46-58 km/h, baja vuln. lluvia).
+    2. corredor_estructurador: Av. El Sol, Av. Simón Bolívar, Av. Floral,
+                               Av. El Ejército (2-3 carriles, 660-1240 veh/h).
+    3. via_colectora:          Av. La Torre, Av. Laykakota, Av. Titicaca,
+                               enlaces (2-3 carriles, 600-1040 veh/h).
+    4. calle_centrica:         Jr. Lima, Jr. Deza, Jr. Tacna, Jr. Lampa
+                               (1 carril, 420-480 veh/h, 18-24 km/h).
+
+3.2. Flota de Vehículos Menores (CombiRouteDefinition en src/data/punoRoutes.ts)
+  Se modelan 8 líneas RTU representativas en 3 clases (RouteClass):
+  - ruta_larga (prioridad 1 de redirección):
+    * RTU-12 (E.T. La Joya del Sur): Alto Puno <-> Salcedo | Parada: UNA Puno
+      | 68 u/h (Combi M2).
+    * RTU-07 (E.T. Roma): Alto Puno <-> Jayllihuaya | Parada: Terminal Terrestre
+      | 62 u/h (Combi M2).
+    * RTU-03 (E.T. 8 de Setiembre): Circunvalación Norte <-> Salcedo | Sin
+      paradas céntricas obligatorias | 54 u/h (Combi M2).
+  - ruta_intermedia (prioridad 2):
+    * RTU-04 (Master Trans Puno): UNA Puno <-> Chanu Chanu | Paradas: Estadio
+      Belón, Terminal Terrestre | 74 u/h (Combi M2).
+    * RTU-05 (E.T. El Balserito): UNA Puno <-> Chanu Chanu | Parada: Mercado
+      Laykakota | 60 u/h (Minibús Urbano).
+  - ruta_corta (prioridad 3):
+    * RTU-01 (E.T. Hnos. Ancco): Mdo. Bellavista <-> Mdo. Laykakota | Paradas:
+      Mercado Central, Hospital Regional | 78 u/h (Colectivo Urbano).
+    * RTU-02 (E.T. Cristo Morado): Arco Deustua <-> Terminal Terrestre |
+      Paradas: Plaza de Armas, Mercado Unión | 64 u/h (Colectivo Urbano).
+    * RTU-15C (E.T. Nuevo Horizonte): Parque Pino <-> Terminal Terrestre |
+      Paradas: Av. La Torre, Hospital Regional | 56 u/h (Colectivo Urbano).
+
+  Cada ruta define:
+    - originNodeId y destinationNodeId
+    - mandatoryStops: secuencia ordenada de nodos intermedios obligatorios
+    - baselinePath: trayectoria histórica tradicional (que cruza el centro)
+    - fleetUnitsPerHour: frecuencia de paso (unidades/hora)
+
+3.3. Incidentes y Cronograma (TrafficIncident y HistoricalCalendarEvent)
+  - TrafficIncident: bloquea (isClosed=true) o degrada (severity entre 0.2 y
+    1.0) un tramo específico dentro de una franja horaria (startHour..endHour).
+    Causas soportadas: feria_mercado, festividad_pasacalle, lluvia_aniego,
+    hora_punta_combi, obra_vial, bloqueo_total.
+  - HistoricalCalendarEvent (12 eventos en src/data/punoSchedule.ts):
+    Incluye Feria Sabatina (1.75x, escenario cargado por defecto al iniciar),
+    Alasitas (1.40x), Virgen de la Candelaria (2.10x, pico máximo del año),
+    Inicio Escolar/UNA I (1.60x), Semana Santa (1.48x), Cruces de Mayo (1.28x),
+    San Juan/Sikuris (1.38x), Fiestas Patrias (1.68x), Semestre II UNA (1.52x),
+    Todos los Santos (1.72x), Aniversario de Puno (1.92x, segundo pico) y
+    Feria Navideña + Lluvias (1.66x).
+    Cada evento trae sus presetIncidents, demanda multiplicadora, hora
+    recomendada y estado de lluvia.
+  - PUNO_HOURLY_PROFILE: curva horaria de 05:00 a 22:00 para laborable,
+    sabado_feria, domingo y candelaria.
+
+3.4. Configuración de Simulación (SimulationConfig)
+  Parámetros que el usuario controla en vivo:
+    - hour:               5 a 22 en pasos de 0.5 (ej. 10.5 = 10:30)
+    - dayType:            "laborable" | "sabado_feria" | "domingo"
+    - selectedEventId:    ID del evento histórico activo o null (día normal)
+    - rainActive:         true/false (activa pérdida de capacidad por lluvia)
+    - fleetMultiplier:    0.6 a 1.8 (simula sobreoferta o reducción de flota)
+    - detectionThreshold: 0.65 a 0.95 (umbral V/C de detección; default 0.78)
+    - algorithmEnabled:   true/false (enciende o apaga la redirección)
+
+--------------------------------------------------------------------------------
+4. FUNCIONAMIENTO INTERNO DEL MOTOR ALGORÍTMICO (src/lib/routingEngine.ts)
+--------------------------------------------------------------------------------
+Este archivo (904 líneas) es el núcleo matemático del sistema. Al importarse
+preconstruye mapas de acceso O(1): NODE_BY_ID, EDGE_BY_ID, ADJACENCY (lista de
+adyacencia del grafo) y EDGE_PAIR_LOOKUP ("origen::destino" -> RoadEdge).
+
+La función principal es:
+  runPunoSimulation(config, routes, incidents, activeEvent) -> SimulationOutput
+
+Su ejecución sigue estrictamente 6 etapas secuenciales:
+
+ETAPA 1: Filtrado de incidentes, normalización y volumen de fondo
+  a) Se filtran únicamente los incidentes con active=true cuya franja horaria
+     cubra la hora simulada (startHour <= config.hour <= endHour).
+  b) Si una ruta personalizada no tiene baselinePath, se le genera uno usando
+     computeGeometricBaselinePath(), que corre Dijkstra por distancia dando
+     preferencia (0.88x) a corredores estructuradores y colectoras (imitando
+     el hábito tradicional de las combis de cruzar el centro).
+  c) Se calcula el factor horario por interpolación lineal entre horas enteras
+     con getHourlyDemandFactor(hour, dayType).
+  d) Para cada arista se calcula el volumen de tráfico de fondo (autos privados,
+     taxis, reparto):
+       bgVolume = capacityVehPerHour * baseDemandFactor * hourlyFactor
+                  * zoneEventScale * 0.72
+     Nota clave: en vías "arterial_periferica", zoneEventScale se atenúa a:
+       1 + (eventMultiplier - 1) * 0.38
+     porque los eventos céntricos (ferias, pasacalles) impactan mucho menos de
+     forma orgánica a la periferia salvo que exista un incidente directo allí.
+
+ETAPA 2: Evaluación de estado vial (BPR + LOS) y Fase A (Línea Base)
+  Primero se simula el escenario SIN algoritmo (todas las combis circulan por
+  su baselinePath). Cada línea aporta un flujo en autos equivalentes (PCE):
+    pceFlow = fleetUnitsPerHour * 1.9 * config.fleetMultiplier
+
+  Luego, para cada tramo se ejecuta evaluateEdgeState():
+  1) Factor de degradación de capacidad (capFactor):
+     - Parte en 1.0.
+     - Si rainActive=true: capFactor *= (1 - edge.rainVulnerability).
+     - Si hay cierre (isClosed): capFactor *= 0.08.
+     - Si hay incidente parcial (maxSeverity > 0):
+         capFactor *= max(0.26, 1 - maxSeverity * 0.62).
+     - Capacidad efectiva mínima segura:
+         effectiveCapacity = max(55, round(capacityVehPerHour * capFactor)).
+  2) Fricción adicional por incidente (estacionamiento informal / embudo):
+     - Si cerrada:      incidentFrictionVol = effectiveCapacity * 1.4
+     - Si severidad>0:  incidentFrictionVol = capacityVehPerHour * maxSeverity * 0.24
+     - Volumen total ajustado: adjustedVolume = round(totalVolume + incidentFrictionVol)
+  3) Ratio de saturación (V/C):
+       saturationRatio = adjustedVolume / effectiveCapacity
+       clampedRatioForBpr = min(2.6, saturationRatio)
+  4) Demora mediante función BPR calibrada por jerarquía vial:
+       freeFlowTimeMin = (distanceKm / freeFlowSpeedKmh) * 60
+       Si isClosed:
+         bprMultiplier = 8.5
+       Si no:
+         bprMultiplier = 1 + alpha * (clampedRatioForBpr ^ beta)
+
+     Parámetros BPR calibrados para Puno (getBprParams):
+       - calle_centrica:         alpha = 0.36, beta = 3.6
+       - via_colectora:          alpha = 0.28, beta = 3.4
+       - corredor_estructurador: alpha = 0.24, beta = 3.5
+       - arterial_periferica:    alpha = 0.16, beta = 3.2
+  5) Velocidad y Nivel de Servicio (LOS):
+       travelTimeMin = freeFlowTimeMin * bprMultiplier
+       currentSpeedKmh = clamp(3.5, freeFlowSpeedKmh, (distanceKm / travelTimeMin) * 60)
+       LOS:
+         F: isClosed o V/C >= 1.00
+         E: V/C >= 0.85
+         D: V/C >= 0.70
+         C: V/C >= 0.55
+         B: V/C >= 0.35
+         A: V/C <  0.35
+       isCongested = isClosed || (saturationRatio >= config.detectionThreshold)
+
+  Todo este resultado se guarda en "baselineEdgeStates" como línea base fija.
+
+ETAPA 3: Fase B - Redirección Diferenciada y Balanceo Iterativo
+  Si config.algorithmEnabled es false, todas las rutas conservan baselinePath y
+  edgeStates copia directamente baselineEdgeStates.
+
+  Si config.algorithmEnabled es true:
+  1) Priorización de la flota:
+     Se ordenan las rutas en orden estricto:
+       0: ruta_larga  ->  1: ruta_intermedia  ->  2: ruta_corta
+     Razón: al sacar primero las rutas largas del centro, se libera capacidad
+     real en las calles céntricas antes de evaluar las rutas locales.
+
+  2) Estado vivo de trabajo (workingEdgeStates):
+     Inicialmente se siembra con baselineEdgeStates para que la primera ruta
+     perciba inmediatamente los cuellos de botella. A medida que cada ruta se
+     asigna, su carga pceFlow se acumula en optimizedVol y se recalcula
+     workingEdgeStates.
+
+  3) Activación de recálculo por ruta:
+     Una ruta entra a recálculo si cumple alguna de estas dos condiciones:
+       a) hitsCongestion: algún tramo de su baselinePath está congestionado o
+          cerrado (en baselineEdgeStates o en workingEdgeStates).
+       b) longRouteInCore: es una ruta_larga cuya ruta base cruza una
+          calle_centrica, o un corredor_estructurador con saturación >=
+          detectionThreshold * 0.82.
+
+  4) Enrutamiento segmentado por paradas obligatorias:
+     Se construyen los waypoints deduplicados:
+       waypoints = [originNodeId, ...mandatoryStops, destinationNodeId]
+     Para cada par consecutivo (waypoints[i] -> waypoints[i+1]), se ejecuta
+     runDijkstra() sobre el grafo completo. Al concatenar los segmentos (sin
+     duplicar el nodo de unión), se garantiza matemáticamente que el 100% de
+     las paradas obligatorias se visiten en orden.
+
+  5) Mezcla anti-oscilación + Función de costo diferenciada:
+     Al evaluar una arista dentro de Dijkstra, se mezcla el estado de trabajo
+     con la señal base (55% working + 45% baseline en saturación, y tiempo
+     mínimo al 72% del baseline) cuando el estado vivo aún es menor que el 85%
+     del baseline. Esto evita decisiones miopes y reparte la carga.
+
+     Luego computeDifferentiatedEdgeCost() calcula el peso de la arista:
+       - Si la arista está cerrada (isClosed):
+           costo = baseTime * 40 + 120   (evasión estricta)
+       - Si está abierta:
+           overload = max(0, saturationRatio - detectionThreshold * 0.9)
+           congestionPenalty = 1 + overload * (4.2 si ruta_larga; 3.2 si otra)
+
+           Multiplicador por jerarquía vial (hierarchyMultiplier):
+           * Para ruta_larga:
+               arterial_periferica:    0.68  (bonificación fuerte: Costanera/Circunv.)
+               calle_centrica:         1.55 si toca parada obligatoria | 3.40 si no
+               via_colectora:          1.15 si toca parada obligatoria | 1.75 si no
+               corredor_estructurador: 1.90 si V/C >= 0.85*umbral      | 1.15 si no
+           * Para ruta_intermedia:
+               arterial_periferica:    0.84
+               calle_centrica:         1.25 si toca parada obligatoria | 2.35 si no
+               via_colectora:          1.10
+               corredor_estructurador: 1.00
+           * Para ruta_corta (local):
+               calle_centrica:         2.10 si está congestionada      | 1.05 si libre
+               arterial_periferica:    1.15 (evita alejarse innecesariamente)
+               resto:                  1.00
+
+           costo_final = max(0.1, baseTime * hierarchyMultiplier * congestionPenalty)
+
+  6) Actualización iterativa:
+     Con la ruta elegida, se suma pceFlow a cada arista de chosenPath en
+     optimizedVol, se incrementa optimizedRouteCounts y se refresca
+     workingEdgeStates antes de pasar a la siguiente línea de combi.
+     Al terminar todas las rutas, se construye el mapa final "edgeStates".
+
+ETAPA 4: Comparación Antes vs. Después y Explicabilidad por Ruta
+  Para cada ruta se mide:
+    - originalTimeMin, originalDistanceKm, originalAvgSpeedKmh (sobre baselineEdgeStates)
+    - activeTimeMin,   activeDistanceKm,   activeAvgSpeedKmh   (sobre edgeStates)
+    - timeSavedMin = originalTimeMin - activeTimeMin
+    - wasRedirected: verdadero si el algoritmo está activo y la secuencia de
+      nodos cambió respecto a baselinePath.
+    - congestedEdgesAvoided: nombres únicos de calles congestionadas/cerradas
+      presentes en la ruta original y ausentes en la ruta activa.
+    - mandatoryStopsPreserved: verificación booleana de que todos los nodos de
+      mandatoryStops existen en activePath.
+    - strategyLabel y decisionExplanation (buildDecisionExplanation): genera
+      texto explicativo automático según clase de ruta y corredores usados
+      ("Desvío Periférico", "Corredor Alterno" o "Micro-desvío Local").
+
+ETAPA 5: Alertas de Detección de Congestión (DetectionAlert[])
+  Cada tramo congestionado (en línea base o en estado actual) genera una alerta
+  ordenada descendentemente por saturación, indicando:
+    - Severidad: "critica" (cerrada o V/C >= 1.0), "alta" (>= 0.85) o "moderada".
+    - Causa principal (del incidente activo, lluvia o saturación de combis).
+    - Líneas RTU que originalmente cruzaban ese tramo.
+    - Acción tomada (ej. "3 línea(s) desviadas - LOS F -> LOS C").
+
+ETAPA 6: Indicadores Agregados de Red (NetworkMetrics)
+  - Tiempo promedio de viaje (actual vs. línea base), ahorro neto en minutos y
+    porcentaje de reducción (%).
+  - Velocidad promedio de red (km/h actual vs. línea base).
+  - Conteo de tramos críticos/congestionados (actual vs. línea base).
+  - Conteo de rutas redirigidas sobre el total de rutas.
+  - Ahorro estimado de CO2 (kg/hora):
+      totalSavedCombiMinPerHour = sum(max(0, timeSavedMin) * fleetUnitsPerHour * fleetMultiplier)
+      estimatedCo2SavedKgPerHour = totalSavedCombiMinPerHour * 0.045
+      (aproximación de 0.045 kg de CO2 evitados por cada combi-minuto menos en
+      ralentí por congestión).
+  - Nivel de Servicio dominante de la red (dominantLos): clasificado a partir
+    del promedio de saturación de todas las aristas (acotado a 1.3 por arista).
+
+--------------------------------------------------------------------------------
+5. EJEMPLO CONCRETO PARA VER EL ALGORITMO EN ACCIÓN (FERIA SABATINA)
+--------------------------------------------------------------------------------
+Al abrir la aplicación por primera vez, el sistema carga automáticamente el
+evento "Feria Sabatina" (sábado, 10:30, multiplicador 1.75x) con 3 incidentes:
+  - Cierre total en Av. El Sol (Tramo Feria Sabatina - Hospital: e_soln_hosp)
+  - Severidad 85% en Av. El Sol (Hospital - Mdo. Laykakota: e_hosp_layka)
+  - Severidad 82% en Av. El Sol (Estadio - Lampa: e_estadio_soln)
+
+Qué hace el algoritmo con dos rutas distintas en el mismo instante:
+  1) RTU-12 (ruta_larga: Alto Puno -> [UNA Puno] -> Salcedo):
+     Su ruta base bajaba por Bellavista, Estadio, Av. El Sol, Hospital y
+     Laykakota. Al detectar el cierre y ser ruta larga con penalización de
+     centro y bonificación en arteriales periféricas (0.68x), el motor la
+     extrae desde UNA Puno hacia Av. Costanera (Chulluni -> Costanera Norte ->
+     Puerto Muelle -> Costanera Centro -> Costanera Sur -> Enlace Salcedo ->
+     Salcedo), evitando por completo el Cercado y ahorrando minutos de viaje.
+  2) RTU-01 (ruta_corta: Bellavista -> [Mdo. Central, Hospital] -> Laykakota):
+     Como tiene paradas obligatorias en Mercado Central y Hospital Regional,
+     el algoritmo NO la manda a Costanera. Ejecuta Dijkstra por tramos:
+     Bellavista -> Mdo. Central -> Av. La Torre -> Jr. Ricardo Palma ->
+     Hospital Regional -> Mdo. Laykakota, rodeando la cuadra cerrada de Av. El
+     Sol Norte pero preservando el 100% de sus paraderos locales.
+
+--------------------------------------------------------------------------------
+6. FLUJO DE ESTADO, PERSISTENCIA, INTERFAZ Y API
+--------------------------------------------------------------------------------
+6.1. Estado en el cliente (src/hooks/useTrafficWorkbench.ts y src/lib/storage.ts)
+  - Al montar la app en el navegador, useTrafficWorkbench intenta leer
+    localStorage bajo la clave "puno_traffic_workbench_v1" (validando estructura
+    con type guards isValidRoute, isValidIncident, isValidEvent).
+  - Cada vez que cambian routes, scheduleEvents o incidents (una vez hidratado),
+    los guarda automáticamente en localStorage.
+  - Cuando el usuario elige otro evento del cronograma (applyEventPreset), se
+    reemplazan los incidentes preset del evento anterior pero SE CONSERVAN los
+    incidentes manuales creados por el usuario (isCustom: true).
+  - La simulación corre de forma síncrona dentro de useMemo(), por lo que mover
+    un slider (hora, densidad de flota, umbral V/C) o hacer clic en una calle
+    actualiza mapa, KPIs, alertas y presentación en milisegundos.
+
+6.2. Doble Motor Visual de Mapas
+  - PunoVectorMap.tsx (modo por defecto "Red Puno"):
+    Proyecta las coordenadas WGS84 reales de Puno (lat -15.878 a -15.808, lng
+    -70.039 a -69.974) a un lienzo SVG 1000x740. Dibuja el contorno del Lago
+    Titicaca, curvas de nivel del Cerro Huajsapata, halo del Casco Histórico,
+    pulsos de radar en tramos LOS E/F, marcas "X" en vías cerradas, zoom/pan
+    con rueda y arrastre, y vehículos orientados por ángulo (atan2) animados
+    a 60fps vía requestAnimationFrame.
+  - PunoLeafletMap.tsx (modo "Mapa Real"):
+    Se importa con next/dynamic y ssr: false (porque Leaflet requiere el objeto
+    window del navegador). Renderiza tiles oscuros de CARTO/OSM con polilíneas
+    coloreadas por LOS, superposición de ruta original/redirigida y marcadores
+    circulares animados sincronizados con la velocidad real de cada segmento.
+
+6.3. API REST (src/app/api/simulate/route.ts)
+  - GET /api/simulate:
+    Ejecuta el escenario de referencia (Feria Sabatina) y retorna JSON con
+    city, nodesCount (32), edgesCount (54), routesCount (8), scheduleCount (12)
+    y sampleSimulation (objeto SimulationOutput completo).
+  - POST /api/simulate:
+    Valida que config contenga hour (0-24), fleetMultiplier, detectionThreshold
+    y algorithmEnabled (si falla responde HTTP 400). Permite enviar rutas,
+    incidentes y evento personalizados; si se omiten rutas usa las 8 base.
+    Devuelve el SimulationOutput en JSON.
+
+6.4. Verificación Automatizada (scripts/verify-simulation.mjs)
+  Script ejecutable con "npm run test:sim" (requiere servidor activo) que valida:
+  1) HTTP 200 en "/" con marcado SSR en español ("PunoFlow", "Simulación vial").
+  2) GET /api/simulate: 32 nodos, >=50 tramos, redirecciones activas, reducción
+     estricta de tiempo promedio, desvío periférico de RTU-12 por Costanera o
+     Circunvalación, y 100% de paradas preservadas en RTU-01.
+  3) POST /api/simulate con escenario Virgen de la Candelaria + lluvia + cierres
+     en Av. Simón Bolívar y Estadio Belón: verifica mejora de tiempo y >=2 alertas.
+  4) POST /api/simulate con configuración inválida: verifica rechazo HTTP 400.
+
+--------------------------------------------------------------------------------
+7. DETALLES IMPORTANTES Y OBSERVACIONES TÉCNICAS DEL ESTADO ACTUAL
+--------------------------------------------------------------------------------
+Al revisar el código fuente y el estado del repositorio conviene tener presentes
+estos cuatro puntos:
+
+  1. Conteo exacto de tramos del grafo:
+     src/data/punoNetwork.ts define exactamente 32 nodos y 54 tramos (edges).
+     En textos informativos de la interfaz (SimulationWorkspace.tsx línea 513 y
+     PresentationDeckView.tsx línea 60) se menciona "52 tramos", una diferencia
+     menor de texto respecto al grafo real.
+  2. Calibración documentada vs. implementada:
+     docs/INVESTIGACION_TRAFICO_PUNO.md menciona un multiplicador de 2.8x para
+     calles céntricas en rutas largas; en la implementación final de
+     src/lib/routingEngine.ts (línea 326) se calibró en 3.4x (y 1.55x cuando la
+     arista conecta una parada obligatoria).
+  3. Dependencia no utilizada:
+     @google/genai aparece en package.json pero no tiene uso actual en src/.
+  4. Estado actual de Git (cambios locales sin commit sobre 7e80093):
+     Existe una refactorización reciente que extrajo useTrafficWorkbench.ts,
+     storage.ts, EdgeInspectorCard.tsx, RouteDecisionCard.tsx, loading.tsx,
+     error.tsx, reforzó la validación de /api/simulate y añadió
+     scripts/verify-simulation.mjs.
+
+--------------------------------------------------------------------------------
+8. GUÍA RÁPIDA DE ESTUDIO Y COMANDOS DE EJECUCIÓN
+--------------------------------------------------------------------------------
+Orden recomendado para leer el código fuente y dominar el proyecto:
+  Paso 1 -> src/types/traffic.ts             (diccionario completo de datos)
+  Paso 2 -> src/data/punoNetwork.ts          (geografía: 32 nodos y 54 tramos)
+  Paso 3 -> src/data/punoRoutes.ts           (las 8 combis y sus 3 clases)
+  Paso 4 -> src/data/punoSchedule.ts         (12 fechas y curva horaria)
+  Paso 5 -> src/lib/routingEngine.ts         (corazón matemático BPR + Dijkstra)
+  Paso 6 -> src/hooks/useTrafficWorkbench.ts (conexión reactiva y persistencia)
+  Paso 7 -> src/components/TrafficAppShell.tsx y SimulationWorkspace.tsx (UI)
+  Paso 8 -> src/app/api/simulate/route.ts    (exposición REST del mismo motor)
+
+Comandos operativos (desde la raíz del proyecto):
+  - npm install          Instala dependencias.
+  - npm run dev          Inicia el servidor local en http://localhost:3000.
+  - npm run verify       Ejecuta chequeo TypeScript (tsc --noEmit) + build prod.
+  - npm run test:sim     Corre la verificación end-to-end contra el servidor.
+
+================================================================================
+FIN DE LA GUÍA TÉCNICA
+================================================================================

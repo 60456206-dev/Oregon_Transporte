@@ -6,20 +6,23 @@ export function formatHour(hour: number): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+/**
+ * Desaturated, matte architectural pigments (zero neon) inspired by Apple Maps Dark & Mobbin UI.
+ */
 export function getLosColor(los: LevelOfService): string {
   switch (los) {
     case "A":
-      return "#10b981";
+      return "#4d8f6e"; // Muted sage
     case "B":
-      return "#22c55e";
+      return "#5d9976"; // Soft sage
     case "C":
-      return "#84cc16";
+      return "#93945f"; // Muted olive
     case "D":
-      return "#eab308";
+      return "#c2924e"; // Warm ochre
     case "E":
-      return "#f97316";
+      return "#c4714d"; // Terracotta rust
     case "F":
-      return "#ef4444";
+      return "#bd4f57"; // Matte carmine
   }
 }
 
@@ -27,15 +30,15 @@ export function getLosBadgeClasses(los: LevelOfService): string {
   switch (los) {
     case "A":
     case "B":
-      return "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
+      return "bg-[#4d8f6e]/15 text-[#8cc4a6] border-[#4d8f6e]/30";
     case "C":
-      return "bg-lime-500/15 text-lime-300 border-lime-500/30";
+      return "bg-[#93945f]/15 text-[#c7c894] border-[#93945f]/30";
     case "D":
-      return "bg-amber-500/15 text-amber-300 border-amber-500/30";
+      return "bg-[#c2924e]/15 text-[#deb578] border-[#c2924e]/30";
     case "E":
-      return "bg-orange-500/15 text-orange-300 border-orange-500/35";
+      return "bg-[#c4714d]/15 text-[#e29b7c] border-[#c4714d]/30";
     case "F":
-      return "bg-red-500/20 text-red-300 border-red-500/40";
+      return "bg-[#bd4f57]/18 text-[#e3868d] border-[#bd4f57]/35";
   }
 }
 

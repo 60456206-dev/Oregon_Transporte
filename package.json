@@ -14,7 +14,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "verify": "npx tsc --noEmit && npm run build"
+    "verify": "npx tsc --noEmit && npm run build",
+    "test:sim": "node scripts/verify-simulation.mjs"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.1.7",

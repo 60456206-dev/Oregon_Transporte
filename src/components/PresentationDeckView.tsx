@@ -57,7 +57,7 @@ const SLIDES: SlideSpec[] = [
     section: "5 · Arquitectura y escalabilidad",
     title: "Plataforma web en Next.js preparada para integración municipal",
     speakerNotes:
-      "Resaltar el stack moderno (Next.js App Router, grafo georreferenciado WGS84 de 32 intersecciones y 52 tramos reales de Puno, API de simulación, ingesta de datos personalizada) y la ruta hacia sensores GPS/IoT con la MPP.",
+      "Resaltar el stack moderno (Next.js App Router, grafo georreferenciado WGS84 de 32 intersecciones y 56 tramos reales de OpenStreetMap siguiendo calles transitables de Puno con verificación en Google Maps, API de simulación e ingesta personalizada) y la ruta hacia sensores GPS/IoT con la MPP.",
   },
 ];
 
@@ -92,14 +92,14 @@ export default function PresentationDeckView({
   );
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-57px)] max-w-6xl flex-col justify-between px-4 py-6 sm:px-6">
+    <div className="mx-auto flex min-h-[calc(100vh-60px)] max-w-6xl flex-col justify-between px-4 py-6 sm:px-6">
       {/* Top Deck Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <span className="rounded-md bg-[#12243b] px-2.5 py-1 font-mono text-xs text-cyan-300">
-            Diapositiva {index + 1} / {SLIDES.length}
+          <span className="rounded-full border border-white/[0.1] bg-[#141417] px-3 py-1 font-mono text-xs text-zinc-200">
+            {index + 1} / {SLIDES.length}
           </span>
-          <span className="text-xs font-medium text-slate-400">
+          <span className="text-xs font-medium text-zinc-400">
             {currentSlide.section}
           </span>
         </div>
@@ -108,10 +108,10 @@ export default function PresentationDeckView({
           <button
             type="button"
             onClick={() => setShowNotes((v) => !v)}
-            className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${
+            className={`flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
               showNotes
-                ? "border-amber-400/50 bg-amber-500/15 text-amber-200"
-                : "border-[#223854] bg-[#0d1929] text-slate-300 hover:text-white"
+                ? "border-white/[0.22] bg-[#222227] text-zinc-100"
+                : "border-white/[0.08] bg-[#121214] text-zinc-400 hover:text-zinc-100"
             }`}
           >
             <MessageSquareText className="h-3.5 w-3.5" />
@@ -121,7 +121,7 @@ export default function PresentationDeckView({
           <button
             type="button"
             onClick={onJumpToSimulation}
-            className="flex items-center gap-1.5 rounded-lg bg-cyan-400 px-3.5 py-1.5 text-xs font-semibold text-[#061321] hover:bg-cyan-300"
+            className="flex items-center gap-1.5 rounded-full bg-[#f4f4f5] px-4 py-1.5 text-xs font-semibold text-[#09090b] transition-colors hover:bg-white"
           >
             <Play className="h-3.5 w-3.5" />
             Abrir simulación en vivo
@@ -129,49 +129,49 @@ export default function PresentationDeckView({
         </div>
       </div>
 
-      {/* Main 16:9 Presentation Stage */}
-      <div className="my-5 flex flex-1 flex-col justify-between rounded-2xl border border-[#223956] bg-[#0b1727] p-7 shadow-2xl sm:p-10">
+      {/* Main 16:9 Editorial Obsidian Slide Stage */}
+      <div className="my-5 flex flex-1 flex-col justify-between rounded-3xl border border-white/[0.08] bg-[#111113] p-8 shadow-2xl sm:p-11">
         <div>
-          <p className="text-sm font-medium text-cyan-300">{currentSlide.section}</p>
-          <h1 className="mt-2 max-w-4xl text-2xl font-bold tracking-tight text-white sm:text-4xl">
+          <p className="text-sm font-medium text-zinc-400">{currentSlide.section}</p>
+          <h1 className="mt-2.5 max-w-4xl text-2xl font-semibold tracking-tight text-zinc-100 sm:text-4xl sm:leading-[1.15]">
             {currentSlide.title}
           </h1>
 
           {/* Slide 1: Hook & Real Problem */}
           {currentSlide.id === "hook" && (
-            <div className="mt-8 grid gap-6 md:grid-cols-3">
-              <div className="rounded-xl border border-[#1e3452] bg-[#0f1f33] p-6">
-                <span className="font-mono text-4xl font-bold text-rose-400 tabular-nums">
+            <div className="mt-9 grid gap-5 md:grid-cols-3">
+              <div className="rounded-2xl border border-white/[0.07] bg-[#16161a] p-6">
+                <span className="font-mono text-4xl font-semibold text-[#e5989e] tabular-nums">
                   45–48
                 </span>
-                <p className="mt-2 text-base font-semibold text-white">
+                <p className="mt-3 text-base font-semibold text-zinc-100">
                   Empresas de combis en +50 rutas RTU
                 </p>
-                <p className="mt-1.5 text-sm text-slate-300">
+                <p className="mt-2 text-sm leading-relaxed text-zinc-400">
                   Sobreoferta de vehículos menores M2 (~15% informalidad) compitiendo por el mismo
                   carril en calles angostas del Cercado.
                 </p>
               </div>
-              <div className="rounded-xl border border-[#1e3452] bg-[#0f1f33] p-6">
-                <span className="font-mono text-4xl font-bold text-amber-300 tabular-nums">
+              <div className="rounded-2xl border border-white/[0.07] bg-[#16161a] p-6">
+                <span className="font-mono text-4xl font-semibold text-[#deb578] tabular-nums">
                   LOS E–F
                 </span>
-                <p className="mt-2 text-base font-semibold text-white">
+                <p className="mt-3 text-base font-semibold text-zinc-100">
                   Colapso crónico en arterias eje
                 </p>
-                <p className="mt-1.5 text-sm text-slate-300">
+                <p className="mt-2 text-sm leading-relaxed text-zinc-400">
                   Av. El Sol, Av. Simón Bolívar, Av. La Torre y Jr. Tacna descienden por debajo de
                   10 km/h en horas punta.
                 </p>
               </div>
-              <div className="rounded-xl border border-[#1e3452] bg-[#0f1f33] p-6">
-                <span className="font-mono text-4xl font-bold text-cyan-300 tabular-nums">
+              <div className="rounded-2xl border border-white/[0.07] bg-[#16161a] p-6">
+                <span className="font-mono text-4xl font-semibold text-zinc-100 tabular-nums">
                   &gt;60%
                 </span>
-                <p className="mt-2 text-base font-semibold text-white">
+                <p className="mt-3 text-base font-semibold text-zinc-100">
                   Viajes concentrados en vías céntricas
                 </p>
-                <p className="mt-1.5 text-sm text-slate-300">
+                <p className="mt-2 text-sm leading-relaxed text-zinc-400">
                   Rutas largas (Alto Puno ↔ Salcedo) atraviesan mercados céntricos pese a no tener
                   paradas obligatorias ahí.
                 </p>
@@ -181,7 +181,7 @@ export default function PresentationDeckView({
 
           {/* Slide 2: Historical Schedule */}
           {currentSlide.id === "calendar" && (
-            <div className="mt-8 grid gap-4 md:grid-cols-2">
+            <div className="mt-9 grid gap-4 md:grid-cols-2">
               {[
                 {
                   badge: "2.10x · Febrero",
@@ -206,13 +206,13 @@ export default function PresentationDeckView({
               ].map((item) => (
                 <div
                   key={item.title}
-                  className="rounded-xl border border-[#1e3452] bg-[#0f1f33] p-5"
+                  className="rounded-2xl border border-white/[0.07] bg-[#16161a] p-5"
                 >
-                  <span className="rounded bg-amber-500/15 px-2.5 py-1 font-mono text-xs font-semibold text-amber-300">
+                  <span className="rounded-full border border-white/[0.1] bg-white/[0.04] px-2.5 py-1 font-mono text-xs font-medium text-[#deb578]">
                     {item.badge}
                   </span>
-                  <h3 className="mt-3 text-lg font-semibold text-white">{item.title}</h3>
-                  <p className="mt-1.5 text-sm text-slate-300">{item.desc}</p>
+                  <h3 className="mt-3.5 text-lg font-semibold text-zinc-100">{item.title}</h3>
+                  <p className="mt-1.5 text-sm leading-relaxed text-zinc-400">{item.desc}</p>
                 </div>
               ))}
             </div>
@@ -220,46 +220,46 @@ export default function PresentationDeckView({
 
           {/* Slide 3: Differentiated Algorithm */}
           {currentSlide.id === "algorithm" && (
-            <div className="mt-7 grid gap-5 lg:grid-cols-3">
-              <div className="rounded-xl border border-cyan-500/35 bg-[#0e2236] p-5">
-                <div className="flex items-center gap-2 font-mono text-xs font-semibold text-cyan-300">
+            <div className="mt-8 grid gap-5 lg:grid-cols-3">
+              <div className="rounded-2xl border border-[#739cc7]/25 bg-[#16161a] p-6">
+                <div className="flex items-center gap-2 font-mono text-xs font-semibold text-[#a6c4e2]">
                   <Route className="h-4 w-4" />
-                  1. Ruta Larga / Expresa
+                  1 · Ruta Larga / Expresa
                 </div>
-                <h3 className="mt-2 text-lg font-semibold text-white">
+                <h3 className="mt-3 text-lg font-semibold text-zinc-100">
                   Desvío periférico total
                 </h3>
-                <p className="mt-2 text-sm text-slate-300">
+                <p className="mt-2 text-sm leading-relaxed text-zinc-400">
                   Penaliza el casco histórico (×3.4) y bonifica{" "}
-                  <strong className="text-cyan-200">Av. Costanera</strong> y{" "}
-                  <strong className="text-cyan-200">Av. Circunvalación</strong>. Libera carriles
+                  <strong className="text-zinc-200">Av. Costanera</strong> y{" "}
+                  <strong className="text-zinc-200">Av. Circunvalación</strong>. Libera carriles
                   céntricos antes de enrutar líneas locales.
                 </p>
               </div>
 
-              <div className="rounded-xl border border-amber-500/35 bg-[#1b2231] p-5">
-                <div className="flex items-center gap-2 font-mono text-xs font-semibold text-amber-300">
+              <div className="rounded-2xl border border-[#c89452]/25 bg-[#16161a] p-6">
+                <div className="flex items-center gap-2 font-mono text-xs font-semibold text-[#deb578]">
                   <Route className="h-4 w-4" />
-                  2. Ruta Intermedia (Hubs)
+                  2 · Ruta Intermedia (Hubs)
                 </div>
-                <h3 className="mt-2 text-lg font-semibold text-white">
+                <h3 className="mt-3 text-lg font-semibold text-zinc-100">
                   Corredores paralelos balanceados
                 </h3>
-                <p className="mt-2 text-sm text-slate-300">
+                <p className="mt-2 text-sm leading-relaxed text-zinc-400">
                   Ejecuta Dijkstra por tramos garantizando hubs obligatorios (UNA Puno, Terminal
                   Terrestre), migrando dinámicamente fuera de vías con saturación &gt;78%.
                 </p>
               </div>
 
-              <div className="rounded-xl border border-purple-500/35 bg-[#1b1a33] p-5">
-                <div className="flex items-center gap-2 font-mono text-xs font-semibold text-purple-300">
+              <div className="rounded-2xl border border-[#a194ba]/25 bg-[#16161a] p-6">
+                <div className="flex items-center gap-2 font-mono text-xs font-semibold text-[#c4badb]">
                   <Route className="h-4 w-4" />
-                  3. Ruta Corta / Local
+                  3 · Ruta Corta / Local
                 </div>
-                <h3 className="mt-2 text-lg font-semibold text-white">
+                <h3 className="mt-3 text-lg font-semibold text-zinc-100">
                   Paradas obligatorias intactas
                 </h3>
-                <p className="mt-2 text-sm text-slate-300">
+                <p className="mt-2 text-sm leading-relaxed text-zinc-400">
                   Respeta el 100% de paraderos locales (Mercado Central, Hospital Regional,
                   Laykakota), realizando micro-desvíos solo alrededor de cuadras bloqueadas.
                 </p>
@@ -269,84 +269,81 @@ export default function PresentationDeckView({
 
           {/* Slide 4: Live Simulation Evidence */}
           {currentSlide.id === "evidence" && (
-            <div className="mt-7 space-y-5">
+            <div className="mt-8 space-y-5">
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-xl border border-[#1e3452] bg-[#0f1f33] p-5">
-                  <span className="text-xs text-slate-400">Reducción tiempo viaje</span>
-                  <div className="mt-1 font-mono text-3xl font-bold text-emerald-400 tabular-nums">
+                <div className="rounded-2xl border border-white/[0.07] bg-[#16161a] p-5">
+                  <span className="text-xs text-zinc-400">Reducción tiempo viaje</span>
+                  <div className="mt-1.5 font-mono text-3xl font-semibold text-[#8cc4a6] tabular-nums">
                     -{metrics.pctTimeReduction}%
                   </div>
-                  <p className="mt-1 font-mono text-xs text-slate-400 tabular-nums">
+                  <p className="mt-1 font-mono text-xs text-zinc-500 tabular-nums">
                     {metrics.baselineAvgTravelTimeMin} → {metrics.avgTravelTimeMin} min
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-[#1e3452] bg-[#0f1f33] p-5">
-                  <span className="text-xs text-slate-400">Velocidad promedio red</span>
-                  <div className="mt-1 font-mono text-3xl font-bold text-cyan-300 tabular-nums">
+                <div className="rounded-2xl border border-white/[0.07] bg-[#16161a] p-5">
+                  <span className="text-xs text-zinc-400">Velocidad promedio red</span>
+                  <div className="mt-1.5 font-mono text-3xl font-semibold text-zinc-100 tabular-nums">
                     {metrics.avgNetworkSpeedKmh} km/h
                   </div>
-                  <p className="mt-1 font-mono text-xs text-slate-400 tabular-nums">
+                  <p className="mt-1 font-mono text-xs text-zinc-500 tabular-nums">
                     Sin algoritmo: {metrics.baselineAvgSpeedKmh} km/h
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-[#1e3452] bg-[#0f1f33] p-5">
-                  <span className="text-xs text-slate-400">Tramos críticos (LOS E–F)</span>
-                  <div className="mt-1 font-mono text-3xl font-bold text-amber-300 tabular-nums">
+                <div className="rounded-2xl border border-white/[0.07] bg-[#16161a] p-5">
+                  <span className="text-xs text-zinc-400">Tramos críticos (LOS E–F)</span>
+                  <div className="mt-1.5 font-mono text-3xl font-semibold text-[#deb578] tabular-nums">
                     {metrics.congestedEdgeCount}
                   </div>
-                  <p className="mt-1 font-mono text-xs text-slate-400 tabular-nums">
+                  <p className="mt-1 font-mono text-xs text-zinc-500 tabular-nums">
                     Antes: {metrics.baselineCongestedEdgeCount} tramos saturados
                   </p>
                 </div>
 
-                <div className="rounded-xl border border-[#1e3452] bg-[#0f1f33] p-5">
-                  <span className="text-xs text-slate-400">CO₂ estimado evitado</span>
-                  <div className="mt-1 font-mono text-3xl font-bold text-emerald-300 tabular-nums">
+                <div className="rounded-2xl border border-white/[0.07] bg-[#16161a] p-5">
+                  <span className="text-xs text-zinc-400">CO₂ estimado evitado</span>
+                  <div className="mt-1.5 font-mono text-3xl font-semibold text-[#8cc4a6] tabular-nums">
                     {metrics.estimatedCo2SavedKgPerHour} kg/h
                   </div>
-                  <p className="mt-1 text-xs text-slate-400">
-                    Por menor tiempo en ralentí
-                  </p>
+                  <p className="mt-1 text-xs text-zinc-500">Por menor tiempo en ralentí</p>
                 </div>
               </div>
 
-              {/* Concrete Live Example of Long vs Short Route */}
               <div className="grid gap-4 md:grid-cols-2">
                 {longRouteSample && (
-                  <div className="rounded-xl border border-cyan-500/30 bg-[#0d2033] p-4">
+                  <div className="rounded-2xl border border-white/[0.07] bg-[#16161a] p-5">
                     <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs font-semibold text-cyan-300">
-                        Ejemplo Ruta Larga · {longRouteSample.rtuCode}
+                      <span className="font-mono text-xs font-semibold text-[#a6c4e2]">
+                        Ruta Larga · {longRouteSample.rtuCode}
                       </span>
-                      <span className="font-mono text-xs font-semibold text-emerald-400">
+                      <span className="font-mono text-xs font-semibold text-[#8cc4a6]">
                         -{longRouteSample.timeSavedMin} min
                       </span>
                     </div>
-                    <p className="mt-1.5 text-sm font-medium text-white">
+                    <p className="mt-2 text-sm font-medium text-zinc-100">
                       {longRouteSample.strategyLabel}
                     </p>
-                    <p className="mt-1 text-xs text-slate-300">
+                    <p className="mt-1 text-xs leading-relaxed text-zinc-400">
                       {longRouteSample.decisionExplanation}
                     </p>
                   </div>
                 )}
 
                 {shortRouteSample && (
-                  <div className="rounded-xl border border-purple-500/30 bg-[#1a1a33] p-4">
+                  <div className="rounded-2xl border border-white/[0.07] bg-[#16161a] p-5">
                     <div className="flex items-center justify-between">
-                      <span className="font-mono text-xs font-semibold text-purple-300">
-                        Ejemplo Ruta Local · {shortRouteSample.rtuCode}
+                      <span className="font-mono text-xs font-semibold text-[#c4badb]">
+                        Ruta Local · {shortRouteSample.rtuCode}
                       </span>
-                      <span className="font-mono text-xs font-semibold text-emerald-400">
+                      <span className="font-mono text-xs font-semibold text-[#8cc4a6]">
                         -{shortRouteSample.timeSavedMin} min
                       </span>
                     </div>
-                    <p className="mt-1.5 text-sm font-medium text-white">
+                    <p className="mt-2 text-sm font-medium text-zinc-100">
                       {shortRouteSample.strategyLabel}
                     </p>
-                    <p className="mt-1 text-xs text-slate-300">
+                    <p className="mt-1 text-xs leading-relaxed text-zinc-400">
                       {shortRouteSample.decisionExplanation}
                     </p>
                   </div>
@@ -357,36 +354,38 @@ export default function PresentationDeckView({
 
           {/* Slide 5: Architecture & Next Steps */}
           {currentSlide.id === "architecture" && (
-            <div className="mt-8 grid gap-5 md:grid-cols-2">
-              <div className="rounded-xl border border-[#1e3452] bg-[#0f1f33] p-6">
-                <h3 className="text-base font-semibold text-cyan-300">
+            <div className="mt-9 grid gap-5 md:grid-cols-2">
+              <div className="rounded-2xl border border-white/[0.07] bg-[#16161a] p-6">
+                <h3 className="text-base font-semibold text-zinc-100">
                   Implementación técnica actual
                 </h3>
-                <ul className="mt-3 space-y-2 text-sm text-slate-200">
+                <ul className="mt-4 space-y-2.5 text-sm leading-relaxed text-zinc-400">
                   <li>
-                    • <strong>Next.js App Router + TypeScript:</strong> arquitectura modular con
-                    API REST <code className="font-mono text-xs text-cyan-200">/api/simulate</code>.
+                    • <strong className="text-zinc-200">Next.js App Router + TypeScript:</strong>{" "}
+                    arquitectura modular con API REST{" "}
+                    <code className="font-mono text-xs text-zinc-200">/api/simulate</code>.
                   </li>
                   <li>
-                    • <strong>Doble visor geoespacial:</strong> red vectorial interactiva de Puno y
-                    cartografía real OpenStreetMap (Leaflet) con animación en vivo.
+                    • <strong className="text-zinc-200">Doble visor sobre calles reales:</strong>{" "}
+                    cartografía real OpenStreetMap (Oscuro, Mapa Vial, Satélite) y red vectorial
+                    con trazados reales curvos (sin Jr. Lima peatonal) verificables en Google Maps.
                   </li>
                   <li>
-                    • <strong>Motor BPR + Dijkstra multicriterio:</strong> balanceo iterativo de
-                    carga respetando paradas obligatorias.
+                    • <strong className="text-zinc-200">Motor BPR + Dijkstra multicriterio:</strong>{" "}
+                    balanceo iterativo respetando paradas obligatorias.
                   </li>
                   <li>
-                    • <strong>Estudio de ingesta de datos:</strong> creación de incidentes, rutas
-                    RTU y fechas con exportación JSON.
+                    • <strong className="text-zinc-200">Estudio de datos:</strong> inserción de
+                    incidentes, rutas RTU y fechas con exportación JSON.
                   </li>
                 </ul>
               </div>
 
-              <div className="rounded-xl border border-[#1e3452] bg-[#0f1f33] p-6">
-                <h3 className="text-base font-semibold text-amber-300">
+              <div className="rounded-2xl border border-white/[0.07] bg-[#16161a] p-6">
+                <h3 className="text-base font-semibold text-zinc-100">
                   Siguientes pasos hacia despliegue en Puno
                 </h3>
-                <ul className="mt-3 space-y-2 text-sm text-slate-200">
+                <ul className="mt-4 space-y-2.5 text-sm leading-relaxed text-zinc-400">
                   <li>
                     • Conexión con telemetría GPS de flotas autorizadas bajo la Ordenanza N.°
                     106-2026 de la MPP.
@@ -400,7 +399,8 @@ export default function PresentationDeckView({
                     SENAMHI de lluvia.
                   </li>
                   <li>
-                    • Definición del nombre oficial de marca ({APP_BRAND.workingName} es provisional).
+                    • Definición del nombre oficial de marca ({APP_BRAND.workingName} es
+                    provisional).
                   </li>
                 </ul>
               </div>
@@ -409,15 +409,15 @@ export default function PresentationDeckView({
         </div>
 
         {/* Bottom Progress & Controls */}
-        <div className="mt-8 flex items-center justify-between border-t border-[#1d314b] pt-5">
+        <div className="mt-8 flex items-center justify-between border-t border-white/[0.07] pt-5">
           <div className="flex items-center gap-2">
             {SLIDES.map((s, i) => (
               <button
                 key={s.id}
                 type="button"
                 onClick={() => setIndex(i)}
-                className={`h-2 rounded-full transition-all ${
-                  i === index ? "w-8 bg-cyan-400" : "w-2 bg-[#294262] hover:bg-[#3f628e]"
+                className={`h-1.5 rounded-full transition-all ${
+                  i === index ? "w-8 bg-[#f4f4f5]" : "w-2 bg-zinc-700 hover:bg-zinc-500"
                 }`}
                 aria-label={`Ir a diapositiva ${i + 1}`}
               />
@@ -429,7 +429,7 @@ export default function PresentationDeckView({
               type="button"
               disabled={index === 0}
               onClick={() => setIndex((i) => Math.max(0, i - 1))}
-              className="flex items-center gap-1 rounded-lg border border-[#243b59] bg-[#0f1d30] px-3 py-1.5 text-xs font-medium text-slate-200 disabled:opacity-40"
+              className="flex items-center gap-1 rounded-full border border-white/[0.1] bg-[#16161a] px-3.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-[#1f1f25] disabled:opacity-35"
             >
               <ChevronLeft className="h-4 w-4" />
               Anterior
@@ -438,7 +438,7 @@ export default function PresentationDeckView({
               type="button"
               disabled={index === SLIDES.length - 1}
               onClick={() => setIndex((i) => Math.min(SLIDES.length - 1, i + 1))}
-              className="flex items-center gap-1 rounded-lg border border-[#243b59] bg-[#0f1d30] px-3 py-1.5 text-xs font-medium text-slate-200 disabled:opacity-40"
+              className="flex items-center gap-1 rounded-full bg-[#f4f4f5] px-3.5 py-1.5 text-xs font-semibold text-[#09090b] transition-colors hover:bg-white disabled:opacity-35"
             >
               Siguiente
               <ChevronRight className="h-4 w-4" />
@@ -449,8 +449,8 @@ export default function PresentationDeckView({
 
       {/* Collapsible Speaker Notes */}
       {showNotes && (
-        <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-5 py-3.5 text-xs leading-relaxed text-amber-100">
-          <strong className="text-amber-300">Guía para el expositor: </strong>
+        <div className="rounded-2xl border border-white/[0.1] bg-[#141417] px-5 py-4 text-xs leading-relaxed text-zinc-300">
+          <strong className="text-zinc-100">Guía para el expositor: </strong>
           {currentSlide.speakerNotes}
         </div>
       )}

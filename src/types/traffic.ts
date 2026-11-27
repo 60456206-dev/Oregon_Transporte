@@ -57,6 +57,8 @@ export interface RoadEdge {
   baseDemandFactor: number; // Relative baseline load (0.25 - 0.85)
   rainVulnerability: number; // 0.0 - 0.45 capacity loss during rain
   bidirectional: boolean;
+  geometry: [number, number][]; // Real WGS84 road-following polyline [lat, lng][] from OSM
+  osmStreets: string[]; // Real OpenStreetMap street names traversed in this segment
 }
 
 export interface CombiRouteDefinition {
@@ -145,6 +147,10 @@ export interface RouteSimulationResult {
   originalAvgSpeedKmh: number;
   activeAvgSpeedKmh: number;
   congestedEdgesAvoided: string[];
+  originalStreets: string[];
+  activeStreets: string[];
+  googleMapsOriginalUrl: string;
+  googleMapsActiveUrl: string;
   mandatoryStopsPreserved: boolean;
   decisionExplanation: string;
   strategyLabel: string;

@@ -63,6 +63,150 @@ export function getEdgeById(edgeId: string): RoadEdge | undefined {
 }
 
 /**
+ * Returns the real OSM road-following polyline [lat, lng][] oriented strictly
+ * from `fromId` to `toId` (reversing automatically when traversed in reverse).
+ */
+export function getEdgeGeometryDirected(
+  fromId: string,
+  toId: string
+): [number, number][] {
+  const edge = findEdgeBetween(fromId, toId);
+  if (!edge) {
+    const a = NODE_BY_ID.get(fromId);
+    const b = NODE_BY_ID.get(toId);
+    return a && b ? [[a.lat, a.lng], [b.lat, b.lng]] : [];
+  }
+  if (edge.from === fromId && edge.to === toId) {
+    return edge.geometry;
+  }
+  return [...edge.geometry].reverse();
+}
+
+/**
+ * Stitches all consecutive real street polylines along a node path into one
+ * continuous WGS84 polyline [lat, lng][] without duplicate junction vertices.
+ */
+export function buildPathGeometry(path: string[]): [number, number][] {
+  if (path.length === 0) return [];
+  if (path.length === 1) {
+    const n = NODE_BY_ID.get(path[0]);
+    return n ? [[n.lat, n.lng]] : [];
+  }
+  const coords: [number, number][] = [];
+  for (let i = 0; i < path.length - 1; i++) {
+    const seg = getEdgeGeometryDirected(path[i], path[i + 1]);
+    if (seg.length === 0) continue;
+    if (coords.length === 0) {
+      coords.push(...seg);
+    } else {
+      coords.push(...seg.slice(1));
+    }
+  }
+  return coords;
+}
+
+function formatOsmStreetShort(name: string): string {
+  return name
+    .replace(/^Avenida\s+/i, "Av. ")
+    .replace(/^Jirón\s+/i, "Jr. ")
+    .replace(/^Pasaje\s+/i, "Psje. ")
+    .replace(/^Carretera Longitudinal de la Sierra Sur$/i, "Panamericana Sur");
+}
+
+/**
+ * Extracts a clean, ordered sequence of real Puno streets traversed along `path`
+ * (collapsing consecutive repetitions of the same avenue/street).
+ */
+export function extractOrderedStreets(path: string[]): string[] {
+  const ordered: string[] = [];
+  for (let i = 0; i < path.length - 1; i++) {
+    const edge = findEdgeBetween(path[i], path[i + 1]);
+    if (!edge) continue;
+    const names =
+      edge.osmStreets && edge.osmStreets.length > 0
+        ? edge.from === path[i]
+          ? edge.osmStreets
+          : [...edge.osmStreets].reverse()
+        : [edge.streetName];
+    for (const raw of names) {
+      const clean = formatOsmStreetShort(raw.trim());
+      if (!clean) continue;
+      if (ordered[ordered.length - 1] !== clean) {
+        ordered.push(clean);
+      }
+    }
+  }
+  return ordered;
+}
+
+/**
+ * Builds a real Google Maps Driving Directions URL passing through strategic
+ * real road intersections along `path` so users can verify the exact corridor
+ * (e.g. Av. Costanera vs Av. El Sol vs Av. Circunvalación) directly in Google Maps.
+ */
+export function buildGoogleMapsDirectionsUrl(path: string[]): string {
+  const nodes = path
+    .map((id) => NODE_BY_ID.get(id))
+    .filter((n): n is NonNullable<typeof n> => Boolean(n));
+  if (nodes.length < 2) {
+    return "https://www.google.com/maps/@-15.8415,-70.0185,14z";
+  }
+
+  const origin = nodes[0];
+  const dest = nodes[nodes.length - 1];
+  const inner = nodes.slice(1, -1);
+
+  // Google Maps supports up to 9 waypoints in the URL API; sample evenly if longer
+  const MAX_WP = 8;
+  let sampled = inner;
+  if (inner.length > MAX_WP) {
+    sampled = [];
+    for (let i = 0; i < MAX_WP; i++) {
+      const idx = Math.round(((i + 1) * (inner.length - 1)) / (MAX_WP + 1));
+      const candidate = inner[idx];
+      if (candidate && sampled[sampled.length - 1]?.id !== candidate.id) {
+        sampled.push(candidate);
+      }
+    }
+  }
+
+  const params = new URLSearchParams({
+    api: "1",
+    origin: `${origin.lat},${origin.lng}`,
+    destination: `${dest.lat},${dest.lng}`,
+    travelmode: "driving",
+  });
+  if (sampled.length > 0) {
+    params.set(
+      "waypoints",
+      sampled.map((n) => `${n.lat},${n.lng}`).join("|")
+    );
+  }
+  return `https://www.google.com/maps/dir/?${params.toString()}`;
+}
+
+function ensureContiguousPath(path: string[]): string[] {
+  if (path.length < 2) return path;
+  const fixed: string[] = [path[0]];
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i];
+    const b = path[i + 1];
+    if (a === b) continue;
+    if (findEdgeBetween(a, b)) {
+      fixed.push(b);
+    } else {
+      const bridge = runDijkstra(a, b, (edge) => edge.distanceKm);
+      if (bridge.length >= 2) {
+        fixed.push(...bridge.slice(1));
+      } else {
+        fixed.push(b);
+      }
+    }
+  }
+  return fixed;
+}
+
+/**
  * Interpolates hourly demand curve for fractional hours (e.g. 7.5 = 07:30)
  */
 export function getHourlyDemandFactor(
@@ -327,22 +471,24 @@ function computeDifferentiatedEdgeCost(
     } else if (edge.hierarchy === "via_colectora") {
       hierarchyMultiplier = isTargetEndpointMandatory ? 1.15 : 1.75;
     } else if (edge.hierarchy === "corredor_estructurador") {
-      hierarchyMultiplier = currentState.saturationRatio >= detectionThreshold * 0.85 ? 1.9 : 1.15;
+      hierarchyMultiplier = currentState.saturationRatio >= detectionThreshold * 0.85 ? 1.9 : 1.08;
     }
   } else if (routeClass === "ruta_intermedia") {
     if (edge.hierarchy === "arterial_periferica") {
-      hierarchyMultiplier = 0.84;
+      hierarchyMultiplier = 0.86;
     } else if (edge.hierarchy === "calle_centrica") {
-      hierarchyMultiplier = isTargetEndpointMandatory ? 1.25 : 2.35;
+      hierarchyMultiplier = isTargetEndpointMandatory ? 1.25 : 2.25;
     } else if (edge.hierarchy === "via_colectora") {
-      hierarchyMultiplier = 1.1;
+      hierarchyMultiplier = 1.08;
     }
   } else {
-    // ruta_corta: keep local stops accessible, avoid saturated blocks
+    // ruta_corta: keep local stops accessible via adjacent collectors, never jump onto peripheral ring highways
     if (edge.hierarchy === "calle_centrica") {
-      hierarchyMultiplier = currentState.isCongested ? 2.1 : 1.05;
+      hierarchyMultiplier = currentState.isCongested ? 1.95 : 1.02;
     } else if (edge.hierarchy === "arterial_periferica") {
-      hierarchyMultiplier = 1.15;
+      hierarchyMultiplier = 2.4;
+    } else if (edge.hierarchy === "via_colectora") {
+      hierarchyMultiplier = 0.94;
     }
   }
 
@@ -386,15 +532,23 @@ function summarizeCorridorUsed(edgeIds: string[]): string {
 
   const hasCostanera = names.some((n) => n.includes("Costanera"));
   const hasCircunvalacion = names.some((n) => n.includes("Circunvalación"));
-  const hasLaTorre = names.some((n) => n.includes("La Torre") || n.includes("Laykakota"));
+  const hasLaTorre = names.some(
+    (n) =>
+      n.includes("La Torre") ||
+      n.includes("Laykakota") ||
+      n.includes("Tacna") ||
+      n.includes("Arequipa")
+  );
   const hasBolivar = names.some((n) => n.includes("Bolívar"));
   const hasEjercito = names.some((n) => n.includes("Ejército"));
+  const hasPanamericana = names.some((n) => n.includes("Panamericana"));
 
   const tags: string[] = [];
   if (hasCostanera) tags.push("Av. Costanera");
   if (hasCircunvalacion) tags.push("Av. Circunvalación");
+  if (hasPanamericana && !hasCostanera && !hasCircunvalacion) tags.push("Panamericana Sur");
   if (hasEjercito && !hasCostanera && !hasCircunvalacion) tags.push("Av. El Ejército");
-  if (hasLaTorre) tags.push("Av. La Torre / Colectoras");
+  if (hasLaTorre) tags.push("Jr. Tacna / Colectoras");
   if (hasBolivar && !hasCostanera) tags.push("Av. Simón Bolívar");
 
   return tags.length > 0 ? tags.slice(0, 2).join(" y ") : names.slice(0, 2).join(" / ");
@@ -477,23 +631,25 @@ export function runPunoSimulation(
     }
   }
 
-  // Ensure every route has a valid baselinePath
+  // Ensure every route has a valid contiguous baselinePath along real Puno streets
   const normalizedRoutes = routes.map((r) => {
     const validBaseline =
       r.baselinePath && r.baselinePath.length >= 2
-        ? r.baselinePath
+        ? ensureContiguousPath(r.baselinePath)
         : computeGeometricBaselinePath(r.originNodeId, r.mandatoryStops, r.destinationNodeId);
     return { ...r, baselinePath: validBaseline };
   });
 
   // 1. Background vehicular volume (private vehicles, taxis, delivery)
+  // Avoid double-counting Saturday hourly surge + eventMultiplier on peripheral/secondary streets
   const bgVolume = new Map<string, number>();
   for (const edge of PUNO_EDGES) {
-    // Peripheral arteries absorb less organic event congestion unless directly incident-flagged
     const zoneEventScale =
       edge.hierarchy === "arterial_periferica"
-        ? 1 + (eventMultiplier - 1) * 0.38
-        : eventMultiplier;
+        ? Math.pow(eventMultiplier, 0.28)
+        : edge.hierarchy === "corredor_estructurador"
+          ? Math.pow(eventMultiplier, 0.68)
+          : Math.pow(eventMultiplier, 0.54);
 
     const vol =
       edge.capacityVehPerHour *
@@ -570,6 +726,9 @@ export function runPunoSimulation(
 
     for (const route of sortedRoutes) {
       const baseEdgeIds = getPathEdgeIds(route.baselinePath);
+      const hitsClosure = baseEdgeIds.some(
+        (eid) => baselineEdgeStates[eid]?.isClosed || workingEdgeStates[eid]?.isClosed
+      );
       const hitsCongestion = baseEdgeIds.some(
         (eid) =>
           baselineEdgeStates[eid]?.isCongested ||
@@ -599,6 +758,8 @@ export function runPunoSimulation(
         );
         const mandatorySet = new Set(waypoints);
         const newPath: string[] = [];
+        const usedEdgeIds = new Set<string>();
+        const usedInnerNodeIds = new Set<string>();
 
         for (let i = 0; i < waypoints.length - 1; i++) {
           const segStart = waypoints[i];
@@ -619,19 +780,34 @@ export function runPunoSimulation(
               };
             const touchesMandatory =
               mandatorySet.has(edge.from) || mandatorySet.has(edge.to);
-            return computeDifferentiatedEdgeCost(
+            let cost = computeDifferentiatedEdgeCost(
               edge,
               effectiveState,
               route.routeClass,
               config.detectionThreshold,
               touchesMandatory
             );
+            // Anti-backtrack / anti-U-turn penalty across consecutive mandatory-stop segments
+            if (usedEdgeIds.has(edge.id)) {
+              cost *= 4.2;
+            } else if (
+              (usedInnerNodeIds.has(edge.from) && edge.from !== segStart) ||
+              (usedInnerNodeIds.has(edge.to) && edge.to !== segEnd)
+            ) {
+              cost *= 2.4;
+            }
+            return cost;
           });
 
           if (segment.length === 0) {
-            // Fallback to baseline if graph somehow severed
             newPath.length = 0;
             break;
+          }
+          for (const eid of getPathEdgeIds(segment)) {
+            usedEdgeIds.add(eid);
+          }
+          for (let k = 1; k < segment.length - 1; k++) {
+            usedInnerNodeIds.add(segment[k]);
           }
           if (newPath.length === 0) {
             newPath.push(...segment);
@@ -641,7 +817,30 @@ export function runPunoSimulation(
         }
 
         if (newPath.length >= 2) {
-          chosenPath = newPath;
+          // Guardrail: reject unrealistic mega-detours on local/intermediate routes
+          const baseMetrics = measurePathMetrics(route.baselinePath, baselineEdgeStates);
+          const candMetrics = measurePathMetrics(newPath, workingEdgeStates);
+          const maxDistFactor =
+            route.routeClass === "ruta_larga"
+              ? 1.55
+              : route.routeClass === "ruta_intermedia"
+                ? hitsClosure
+                  ? 1.72
+                  : 1.45
+                : hitsClosure
+                  ? 1.85
+                  : 1.48;
+
+          const distRatio =
+            candMetrics.distanceKm / Math.max(0.2, baseMetrics.distanceKm);
+          const improvesOrAvoidsClosure =
+            hitsClosure ||
+            candMetrics.timeMin <= baseMetrics.timeMin * 0.98 ||
+            longRouteInCore;
+
+          if (distRatio <= maxDistFactor && improvesOrAvoidsClosure) {
+            chosenPath = newPath;
+          }
         }
       }
 
@@ -717,6 +916,11 @@ export function runPunoSimulation(
       config.algorithmEnabled
     );
 
+    const originalStreets = extractOrderedStreets(route.baselinePath);
+    const activeStreets = extractOrderedStreets(activePath);
+    const googleMapsOriginalUrl = buildGoogleMapsDirectionsUrl(route.baselinePath);
+    const googleMapsActiveUrl = buildGoogleMapsDirectionsUrl(activePath);
+
     return {
       routeId: route.id,
       rtuCode: route.rtuCode,
@@ -737,6 +941,10 @@ export function runPunoSimulation(
       originalAvgSpeedKmh: origMetrics.avgSpeedKmh,
       activeAvgSpeedKmh: activeMetrics.avgSpeedKmh,
       congestedEdgesAvoided: avoidedEdgeNames,
+      originalStreets,
+      activeStreets,
+      googleMapsOriginalUrl,
+      googleMapsActiveUrl,
       mandatoryStopsPreserved,
       decisionExplanation: explanation,
       strategyLabel,

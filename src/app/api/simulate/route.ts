@@ -40,27 +40,46 @@ export async function GET() {
 }
 
 interface SimulatePayload {
-  config: SimulationConfig;
+  config?: SimulationConfig;
   routes?: CombiRouteDefinition[];
   incidents?: TrafficIncident[];
   activeEvent?: HistoricalCalendarEvent | null;
 }
 
+function isValidConfig(cfg: unknown): cfg is SimulationConfig {
+  if (!cfg || typeof cfg !== "object") return false;
+  const c = cfg as Record<string, unknown>;
+  return (
+    typeof c.hour === "number" &&
+    c.hour >= 0 &&
+    c.hour <= 24 &&
+    typeof c.fleetMultiplier === "number" &&
+    typeof c.detectionThreshold === "number" &&
+    typeof c.algorithmEnabled === "boolean"
+  );
+}
+
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as SimulatePayload;
-    if (!body?.config) {
+    if (!isValidConfig(body?.config)) {
       return NextResponse.json(
-        { error: "Falta el objeto config para ejecutar la simulación." },
+        {
+          error:
+            "Configuración inválida. Se requieren hour (0-24), fleetMultiplier, detectionThreshold y algorithmEnabled.",
+        },
         { status: 400 }
       );
     }
 
-    const routes = body.routes?.length ? body.routes : INITIAL_COMBI_ROUTES;
-    const incidents = body.incidents ?? [];
+    const routes =
+      Array.isArray(body.routes) && body.routes.length > 0
+        ? body.routes
+        : INITIAL_COMBI_ROUTES;
+    const incidents = Array.isArray(body.incidents) ? body.incidents : [];
     const activeEvent =
       body.activeEvent ??
-      INITIAL_PUNO_SCHEDULE.find((e) => e.id === body.config.selectedEventId) ??
+      INITIAL_PUNO_SCHEDULE.find((e) => e.id === body.config?.selectedEventId) ??
       null;
 
     const output = runPunoSimulation(body.config, routes, incidents, activeEvent);
@@ -71,7 +90,7 @@ export async function POST(request: Request) {
         error: "No se pudo procesar la simulación vial.",
         details: err instanceof Error ? err.message : "Error desconocido",
       },
-      { status: 500 }
+      { status: 400 }
     );
   }
 }

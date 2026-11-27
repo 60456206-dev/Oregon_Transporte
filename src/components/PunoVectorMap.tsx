@@ -1,9 +1,14 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ExternalLink } from "lucide-react";
 import { PUNO_EDGES, PUNO_LAKE_SHORELINE, PUNO_NODES } from "@/data/punoNetwork";
 import { getLosColor, getRouteClassShort } from "@/lib/formatters";
-import { findEdgeBetween } from "@/lib/routingEngine";
+import {
+  buildPathGeometry,
+  findEdgeBetween,
+  getEdgeGeometryDirected,
+} from "@/lib/routingEngine";
 import {
   EdgeTrafficState,
   RouteSimulationResult,
@@ -33,26 +38,76 @@ interface AnimatedVehicle {
   angleDeg: number;
 }
 
-// Bounding box covering Alto Puno (-15.812) down to Jayllihuaya (-15.874) and Circunvalacion (-70.033) to Titicaca (-69.980)
-const MIN_LAT = -15.878;
-const MAX_LAT = -15.808;
-const MIN_LNG = -70.039;
-const MAX_LNG = -69.974;
+// Calibrated real geographic bounds of Puno with true cos(lat) proportion
+const MIN_LAT = -15.8825;
+const MAX_LAT = -15.8045;
+const MIN_LNG = -70.0410;
+const MAX_LNG = -69.9690;
+const COS_PUNO = Math.cos((-15.842 * Math.PI) / 180);
 const VIEW_W = 1000;
 const VIEW_H = 740;
-const PAD = 42;
+const PAD = 38;
+
+const GEO_W = (MAX_LNG - MIN_LNG) * COS_PUNO;
+const GEO_H = MAX_LAT - MIN_LAT;
+const SCALE = Math.min((VIEW_W - PAD * 2) / GEO_W, (VIEW_H - PAD * 2) / GEO_H);
+const OFFSET_X = (VIEW_W - GEO_W * SCALE) / 2;
+const OFFSET_Y = (VIEW_H - GEO_H * SCALE) / 2;
 
 function project(lat: number, lng: number): { x: number; y: number } {
-  const xNorm = (lng - MIN_LNG) / (MAX_LNG - MIN_LNG);
-  const yNorm = (MAX_LAT - lat) / (MAX_LAT - MIN_LAT);
   return {
-    x: PAD + xNorm * (VIEW_W - PAD * 2),
-    y: PAD + yNorm * (VIEW_H - PAD * 2),
+    x: OFFSET_X + (lng - MIN_LNG) * COS_PUNO * SCALE,
+    y: OFFSET_Y + (MAX_LAT - lat) * SCALE,
   };
+}
+
+function projectCoordsToSvg(coords: [number, number][]): string {
+  return coords
+    .map(([lat, lng]) => {
+      const p = project(lat, lng);
+      return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+    })
+    .join(" ");
+}
+
+function getProjectedMidpoint(coords: [number, number][]): { x: number; y: number } {
+  const pts = coords.map(([lat, lng]) => project(lat, lng));
+  if (pts.length === 0) return { x: VIEW_W / 2, y: VIEW_H / 2 };
+  if (pts.length === 1) return pts[0];
+  let total = 0;
+  const lens: number[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const d = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+    lens.push(d);
+    total += d;
+  }
+  const half = total / 2;
+  let acc = 0;
+  for (let i = 0; i < lens.length; i++) {
+    if (acc + lens[i] >= half && lens[i] > 0) {
+      const t = (half - acc) / lens[i];
+      return {
+        x: pts[i].x + (pts[i + 1].x - pts[i].x) * t,
+        y: pts[i].y + (pts[i + 1].y - pts[i].y) * t,
+      };
+    }
+    acc += lens[i];
+  }
+  return pts[Math.floor(pts.length / 2)];
 }
 
 const NODE_COORDS = new Map(
   PUNO_NODES.map((n) => [n.id, { ...n, ...project(n.lat, n.lng) }])
+);
+
+const EDGE_SVG_CACHE = new Map(
+  PUNO_EDGES.map((edge) => [
+    edge.id,
+    {
+      points: projectCoordsToSvg(edge.geometry),
+      mid: getProjectedMidpoint(edge.geometry),
+    },
+  ])
 );
 
 export default function PunoVectorMap({
@@ -78,27 +133,33 @@ export default function PunoVectorMap({
     [simulation.routeResults, selectedRouteId]
   );
 
-  // Build Lake Titicaca polygon on the east side of Puno
   const lakePolygonPoints = useMemo(() => {
     const shore = PUNO_LAKE_SHORELINE.map(([lat, lng]) => {
       const p = project(lat, lng);
       return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
     });
-    const topRight = `${VIEW_W + 80},-40`;
-    const bottomRight = `${VIEW_W + 80},${VIEW_H + 80}`;
+    const topRight = `${VIEW_W + 140},-60`;
+    const bottomRight = `${VIEW_W + 140},${VIEW_H + 80}`;
     return [...shore, bottomRight, topRight].join(" ");
   }, []);
 
-  // Build polyline path string helper
-  const buildPolyline = (nodeIds: string[]): string => {
-    return nodeIds
-      .map((id) => NODE_COORDS.get(id))
-      .filter((p): p is NonNullable<typeof p> => Boolean(p))
-      .map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`)
-      .join(" ");
-  };
+  const historicCoreCenter = useMemo(() => project(-15.8398, -70.0252), []);
+  const lakeLabelPos = useMemo(() => project(-15.8360, -69.9910), []);
+  const cerroLabelPos = useMemo(() => project(-15.8390, -70.0365), []);
 
-  // Precompute segment geometry & speeds for each active route for 60fps vehicle motion
+  const selectedOriginalSvg = useMemo(
+    () =>
+      selectedRoute ? projectCoordsToSvg(buildPathGeometry(selectedRoute.originalPath)) : "",
+    [selectedRoute]
+  );
+
+  const selectedActiveSvg = useMemo(
+    () =>
+      selectedRoute ? projectCoordsToSvg(buildPathGeometry(selectedRoute.activePath)) : "",
+    [selectedRoute]
+  );
+
+  // Motion tracks follow EVERY real curve sub-segment of edge.geometry
   const routeMotionTracks = useMemo(() => {
     return simulation.routeResults.map((route) => {
       const segments: {
@@ -112,30 +173,35 @@ export default function PunoVectorMap({
       let totalLen = 0;
 
       for (let i = 0; i < route.activePath.length - 1; i++) {
-        const a = NODE_COORDS.get(route.activePath[i]);
-        const b = NODE_COORDS.get(route.activePath[i + 1]);
-        if (!a || !b) continue;
-        const edge = findEdgeBetween(a.id, b.id);
+        const fromId = route.activePath[i];
+        const toId = route.activePath[i + 1];
+        const edge = findEdgeBetween(fromId, toId);
         const edgeState = edge ? simulation.edgeStates[edge.id] : undefined;
-        const lenPx = Math.hypot(b.x - a.x, b.y - a.y);
-        totalLen += lenPx;
-        segments.push({
-          x1: a.x,
-          y1: a.y,
-          x2: b.x,
-          y2: b.y,
-          lenPx,
-          speedKmh: edgeState?.currentSpeedKmh ?? 24,
-        });
+        const speedKmh = edgeState?.currentSpeedKmh ?? 24;
+        const geom = getEdgeGeometryDirected(fromId, toId);
+
+        for (let k = 0; k < geom.length - 1; k++) {
+          const p1 = project(geom[k][0], geom[k][1]);
+          const p2 = project(geom[k + 1][0], geom[k + 1][1]);
+          const lenPx = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+          if (lenPx <= 0.05) continue;
+          totalLen += lenPx;
+          segments.push({
+            x1: p1.x,
+            y1: p1.y,
+            x2: p2.x,
+            y2: p2.y,
+            lenPx,
+            speedKmh,
+          });
+        }
       }
 
-      // Spawn 3-4 combis per route spaced evenly
       const count = Math.min(4, Math.max(2, Math.round(route.fleetUnitsPerHour / 22)));
       return { route, segments, totalLen: Math.max(1, totalLen), count };
     });
   }, [simulation.routeResults, simulation.edgeStates]);
 
-  // Smooth requestAnimationFrame simulation loop
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
@@ -143,18 +209,22 @@ export default function PunoVectorMap({
     const computeVehicles = (dtSec: number) => {
       const next: AnimatedVehicle[] = [];
       for (const track of routeMotionTracks) {
+        if (track.segments.length === 0) continue;
         for (let i = 0; i < track.count; i++) {
           const vid = `${track.route.routeId}-v${i}`;
           const prevDist =
-            progressRef.current.get(vid) ?? (track.totalLen / track.count) * i;
+            (progressRef.current.get(vid) ?? (track.totalLen / track.count) * i) %
+            track.totalLen;
 
-          // Find current segment to scale speed realistically by local congestion!
           let acc = 0;
           let activeSeg = track.segments[0];
           let localOffset = 0;
 
           for (const seg of track.segments) {
-            if (prevDist <= acc + seg.lenPx || seg === track.segments[track.segments.length - 1]) {
+            if (
+              prevDist <= acc + seg.lenPx ||
+              seg === track.segments[track.segments.length - 1]
+            ) {
               activeSeg = seg;
               localOffset = Math.max(0, prevDist - acc);
               break;
@@ -163,7 +233,6 @@ export default function PunoVectorMap({
           }
 
           if (!activeSeg) continue;
-          // Speed in px/sec scaled by actual km/h on that Puno road segment
           const pxPerSec = Math.max(7, activeSeg.speedKmh * 1.45) * simSpeed;
           const nextDist = isPlaying
             ? (prevDist + pxPerSec * dtSec) % track.totalLen
@@ -212,7 +281,7 @@ export default function PunoVectorMap({
   const handleWheel = (e: React.WheelEvent) => {
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.12 : 0.9;
-    setZoom((z) => Math.max(0.85, Math.min(2.8, Number((z * factor).toFixed(2)))));
+    setZoom((z) => Math.max(0.85, Math.min(3.2, Number((z * factor).toFixed(2)))));
   };
 
   const handlePointerDown = (e: React.PointerEvent) => {
@@ -242,7 +311,7 @@ export default function PunoVectorMap({
 
   return (
     <div
-      className="relative h-full w-full overflow-hidden bg-[#071422] select-none"
+      className="relative h-full w-full overflow-hidden bg-[#0c0c0e] select-none"
       onWheel={handleWheel}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
@@ -257,162 +326,151 @@ export default function PunoVectorMap({
       >
         <defs>
           <pattern
-            id="punoGrid"
-            width="44"
-            height="44"
+            id="punoDotGrid"
+            width="36"
+            height="36"
             patternUnits="userSpaceOnUse"
           >
-            <path
-              d="M 44 0 L 0 0 0 44"
-              fill="none"
-              stroke="#12263c"
-              strokeWidth="0.7"
-            />
+            <circle cx="1" cy="1" r="0.8" fill="#1e1e23" />
           </pattern>
-          <linearGradient id="titicacaWater" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#0a2944" />
-            <stop offset="100%" stopColor="#06192c" />
+          <linearGradient id="titicacaMatte" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#121820" />
+            <stop offset="100%" stopColor="#0d1218" />
           </linearGradient>
-          <filter id="cyanGlow" x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="3.5" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
         </defs>
 
         <g
           transform={`translate(${pan.x} ${pan.y}) translate(${VIEW_W / 2} ${VIEW_H / 2}) scale(${zoom}) translate(${-VIEW_W / 2} ${-VIEW_H / 2})`}
         >
-          {/* Base topographic grid */}
+          {/* Matte dotted architectural canvas */}
           <rect
-            x={-200}
-            y={-200}
-            width={VIEW_W + 400}
-            height={VIEW_H + 400}
-            fill="url(#punoGrid)"
+            x={-240}
+            y={-240}
+            width={VIEW_W + 480}
+            height={VIEW_H + 480}
+            fill="url(#punoDotGrid)"
           />
 
-          {/* Western highland contour lines (Cerros Huajsapata / Azoguini) */}
+          {/* Western elevation contour lines (Cerro Huajsapata) */}
           <path
-            d="M 40,80 Q 125,210 115,360 T 175,650"
+            d="M 160,70 Q 210,210 190,360 T 275,650"
             fill="none"
-            stroke="#172c44"
+            stroke="#1e1e24"
             strokeWidth="1.2"
-            strokeDasharray="6 6"
+            strokeDasharray="5 6"
           />
           <path
-            d="M 10,120 Q 95,240 85,390 T 135,680"
+            d="M 130,110 Q 178,240 160,390 T 235,680"
             fill="none"
-            stroke="#132539"
+            stroke="#18181d"
             strokeWidth="1"
             strokeDasharray="4 6"
           />
           <text
-            x={64}
-            y={315}
-            fill="#476484"
+            x={cerroLabelPos.x - 16}
+            y={cerroLabelPos.y}
+            fill="#52525b"
             fontSize="10"
             fontWeight="500"
-            transform="rotate(-82 64 315)"
+            transform={`rotate(-82 ${cerroLabelPos.x - 16} ${cerroLabelPos.y})`}
           >
-            Cerro Huajsapata / Anillo Oeste
+            Cerro Huajsapata · Anillo Circunvalación
           </text>
 
-          {/* Lake Titicaca Bay */}
+          {/* Lake Titicaca — real Puno Bay shoreline */}
           <polygon
             points={lakePolygonPoints}
-            fill="url(#titicacaWater)"
-            stroke="#1b4d74"
-            strokeWidth="2"
+            fill="url(#titicacaMatte)"
+            stroke="#242e38"
+            strokeWidth="1.5"
           />
           <text
-            x={790}
-            y={245}
-            fill="#3877a8"
-            fontSize="14"
+            x={lakeLabelPos.x}
+            y={lakeLabelPos.y}
+            fill="#5a6b7d"
+            fontSize="13.5"
             fontWeight="600"
-            letterSpacing="0.06em"
+            letterSpacing="0.04em"
           >
             Lago Titicaca
           </text>
-          <text x={790} y={263} fill="#2b5d85" fontSize="10">
-            Bahía Interior de Puno · 3,812 m
+          <text x={lakeLabelPos.x} y={lakeLabelPos.y + 18} fill="#445160" fontSize="10">
+            Bahía Interior · 3,812 m
           </text>
 
           {/* Subtle Historic Core Zone Marker */}
           <ellipse
-            cx={295}
-            cy={370}
-            rx={118}
-            ry={88}
-            fill="rgba(245, 158, 11, 0.035)"
-            stroke="rgba(245, 158, 11, 0.16)"
+            cx={historicCoreCenter.x}
+            cy={historicCoreCenter.y}
+            rx={78}
+            ry={64}
+            fill="rgba(255, 255, 255, 0.018)"
+            stroke="rgba(255, 255, 255, 0.08)"
             strokeWidth="1"
-            strokeDasharray="5 5"
+            strokeDasharray="4 5"
           />
-          <text x={200} y={295} fill="#8a7243" fontSize="9.5" fontWeight="500">
-            Casco Histórico / Mercados
+          <text
+            x={historicCoreCenter.x - 74}
+            y={historicCoreCenter.y - 68}
+            fill="#71717a"
+            fontSize="9.2"
+            fontWeight="500"
+          >
+            Casco Histórico (Jr. Lima peatonal)
           </text>
 
-          {/* Road Network Edges */}
+          {/* Real Street-Following Road Network Edges */}
           {PUNO_EDGES.map((edge) => {
-            const n1 = NODE_COORDS.get(edge.from);
-            const n2 = NODE_COORDS.get(edge.to);
-            if (!n1 || !n2) return null;
+            const cached = EDGE_SVG_CACHE.get(edge.id);
+            if (!cached) return null;
             const st = simulation.edgeStates[edge.id];
-            const color = st?.isClosed ? "#ef4444" : getLosColor(st?.los ?? "A");
+            const color = st?.isClosed ? "#bd4f57" : getLosColor(st?.los ?? "A");
             const isSelected = selectedEdgeId === edge.id;
             const isHovered = hoveredEdgeId === edge.id;
             const baseWidth =
               edge.hierarchy === "arterial_periferica"
-                ? 5.2
+                ? 4.6
                 : edge.hierarchy === "corredor_estructurador"
-                  ? 4.4
+                  ? 3.8
                   : edge.hierarchy === "via_colectora"
-                    ? 3.2
-                    : 2.3;
+                    ? 2.8
+                    : 2.0;
 
             const dimmed = Boolean(selectedRouteId) && !isSelected && !isHovered;
 
             return (
               <g key={edge.id}>
-                {/* Glow halo for congested/closed edges */}
-                {(st?.isCongested || st?.isClosed) && (
-                  <line
-                    x1={n1.x}
-                    y1={n1.y}
-                    x2={n2.x}
-                    y2={n2.y}
-                    stroke={st.isClosed ? "#ef4444" : "#f97316"}
-                    strokeWidth={baseWidth + 7}
-                    strokeLinecap="round"
-                    opacity={dimmed ? 0.14 : 0.28}
-                  />
-                )}
-
-                {/* Main road segment */}
-                <line
-                  x1={n1.x}
-                  y1={n1.y}
-                  x2={n2.x}
-                  y2={n2.y}
-                  stroke={color}
-                  strokeWidth={isSelected || isHovered ? baseWidth + 2 : baseWidth}
+                {/* Road casing */}
+                <polyline
+                  points={cached.points}
+                  fill="none"
+                  stroke="#050506"
+                  strokeWidth={baseWidth + 2.2}
                   strokeLinecap="round"
-                  strokeDasharray={st?.isClosed ? "6 5" : undefined}
-                  opacity={dimmed ? 0.28 : 0.92}
+                  strokeLinejoin="round"
+                  opacity={dimmed ? 0.25 : 0.78}
                 />
 
-                {/* Wide invisible hit target for easy clicking */}
-                <line
-                  x1={n1.x}
-                  y1={n1.y}
-                  x2={n2.x}
-                  y2={n2.y}
+                {/* Main curved street segment */}
+                <polyline
+                  points={cached.points}
+                  fill="none"
+                  stroke={color}
+                  strokeWidth={isSelected || isHovered ? baseWidth + 1.8 : baseWidth}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeDasharray={st?.isClosed ? "5 5" : undefined}
+                  opacity={dimmed ? 0.22 : 0.94}
+                />
+
+                {/* Wide interactive hit area */}
+                <polyline
+                  points={cached.points}
+                  fill="none"
                   stroke="transparent"
-                  strokeWidth={16}
+                  strokeWidth={14}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
                   data-interactive="true"
                   className="cursor-pointer"
                   onMouseEnter={() => setHoveredEdgeId(edge.id)}
@@ -423,36 +481,36 @@ export default function PunoVectorMap({
                   }}
                 />
 
-                {/* Closed X badge on midpoint */}
+                {/* Closed badge at true road midpoint */}
                 {st?.isClosed && (
                   <g
-                    transform={`translate(${(n1.x + n2.x) / 2} ${(n1.y + n2.y) / 2})`}
+                    transform={`translate(${cached.mid.x} ${cached.mid.y})`}
                     pointerEvents="none"
                   >
                     <circle
-                      r={9}
-                      fill="#7f1d1d"
-                      stroke="#fca5a5"
-                      strokeWidth="1.5"
+                      r={7.5}
+                      fill="#2c1518"
+                      stroke="#c4545c"
+                      strokeWidth="1.4"
                     />
                     <path
-                      d="M -3.5,-3.5 L 3.5,3.5 M 3.5,-3.5 L -3.5,3.5"
-                      stroke="#fef2f2"
-                      strokeWidth="1.8"
+                      d="M -2.6,-2.6 L 2.6,2.6 M 2.6,-2.6 L -2.6,2.6"
+                      stroke="#f4d0d3"
+                      strokeWidth="1.5"
                       strokeLinecap="round"
                     />
                   </g>
                 )}
 
-                {/* Congestion radar pulse on critical non-closed bottlenecks */}
+                {/* Subtle pulse on critical bottlenecks */}
                 {!st?.isClosed && st && (st.los === "E" || st.los === "F") && (
                   <circle
-                    cx={(n1.x + n2.x) / 2}
-                    cy={(n1.y + n2.y) / 2}
-                    r={7}
+                    cx={cached.mid.x}
+                    cy={cached.mid.y}
+                    r={6}
                     fill="none"
-                    stroke={st.los === "F" ? "#ef4444" : "#f97316"}
-                    strokeWidth="1.6"
+                    stroke={st.los === "F" ? "#bd4f57" : "#c4714d"}
+                    strokeWidth="1.4"
                     className="radar-pulse"
                     pointerEvents="none"
                   />
@@ -461,41 +519,58 @@ export default function PunoVectorMap({
             );
           })}
 
-          {/* Selected Route Comparison: Original Congested Path (dashed red) vs Active Redirected Path (glowing cyan) */}
+          {/* Selected Route Comparison following exact real street curves */}
           {selectedRoute && (
             <g pointerEvents="none">
-              {showOriginalOverlay && selectedRoute.wasRedirected && (
-                <polyline
-                  points={buildPolyline(selectedRoute.originalPath)}
-                  fill="none"
-                  stroke="#fb7185"
-                  strokeWidth="4.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeDasharray="8 6"
-                  opacity="0.88"
-                />
+              {showOriginalOverlay &&
+                selectedRoute.wasRedirected &&
+                selectedOriginalSvg && (
+                  <polyline
+                    points={selectedOriginalSvg}
+                    fill="none"
+                    stroke="#c4545c"
+                    strokeWidth="3.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeDasharray="7 6"
+                    opacity="0.84"
+                  />
+                )}
+              {selectedActiveSvg && (
+                <>
+                  <polyline
+                    points={selectedActiveSvg}
+                    fill="none"
+                    stroke="#09090b"
+                    strokeWidth="8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    opacity="0.82"
+                  />
+                  <polyline
+                    points={selectedActiveSvg}
+                    fill="none"
+                    stroke={
+                      selectedRoute.wasRedirected ? "#739cc7" : selectedRoute.color
+                    }
+                    strokeWidth="4.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    opacity="0.96"
+                  />
+                  <polyline
+                    points={selectedActiveSvg}
+                    fill="none"
+                    stroke="#f4f4f5"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeDasharray="5 15"
+                    className="animated-route-flow"
+                    opacity="0.9"
+                  />
+                </>
               )}
-              <polyline
-                points={buildPolyline(selectedRoute.activePath)}
-                fill="none"
-                stroke={selectedRoute.wasRedirected ? "#22d3ee" : selectedRoute.color}
-                strokeWidth="5.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                filter="url(#cyanGlow)"
-                opacity="0.95"
-              />
-              <polyline
-                points={buildPolyline(selectedRoute.activePath)}
-                fill="none"
-                stroke="#ecfeff"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeDasharray="6 14"
-                className="animated-route-flow"
-              />
             </g>
           )}
 
@@ -509,14 +584,20 @@ export default function PunoVectorMap({
               (selectedRoute.originNodeId === node.id ||
                 selectedRoute.destinationNodeId === node.id);
 
-            const r = isEndpoint ? 7 : isMandatory ? 6.5 : node.isMajorStop ? 4.5 : 3;
-            const fill = isEndpoint
-              ? "#22d3ee"
+            const r = isEndpoint
+              ? 6
               : isMandatory
-                ? "#f59e0b"
+                ? 5.5
                 : node.isMajorStop
-                  ? "#dbeafe"
-                  : "#64748b";
+                  ? 3.8
+                  : 2.4;
+            const fill = isEndpoint
+              ? "#f4f4f5"
+              : isMandatory
+                ? "#c89452"
+                : node.isMajorStop
+                  ? "#d4d4d8"
+                  : "#52525b";
 
             return (
               <g key={node.id}>
@@ -524,9 +605,13 @@ export default function PunoVectorMap({
                   <circle
                     cx={p.x}
                     cy={p.y}
-                    r={r + 5}
-                    fill={isEndpoint ? "rgba(34,211,238,0.22)" : "rgba(245,158,11,0.24)"}
-                    stroke={isEndpoint ? "#22d3ee" : "#f59e0b"}
+                    r={r + 4}
+                    fill={
+                      isEndpoint
+                        ? "rgba(244,244,245,0.14)"
+                        : "rgba(200,148,82,0.18)"
+                    }
+                    stroke={isEndpoint ? "#e4e4e7" : "#c89452"}
                     strokeWidth="1.2"
                   />
                 )}
@@ -535,28 +620,30 @@ export default function PunoVectorMap({
                   cy={p.y}
                   r={r}
                   fill={fill}
-                  stroke="#08121e"
-                  strokeWidth="1.5"
+                  stroke="#0a0a0b"
+                  strokeWidth="1.4"
                 />
-                {(node.isMajorStop || isMandatory || isEndpoint || zoom >= 1.35) && (
+                {(node.isMajorStop || isMandatory || isEndpoint || zoom >= 1.45) && (
                   <text
-                    x={p.x + (node.zone === "riberena" ? 8 : -7)}
-                    y={p.y - 7}
-                    textAnchor={node.zone === "riberena" ? "start" : "end"}
+                    x={p.x + (node.zone === "riberena" || node.zone === "sur" ? 8 : -7)}
+                    y={p.y - 6}
+                    textAnchor={
+                      node.zone === "riberena" || node.zone === "sur" ? "start" : "end"
+                    }
                     fill={
                       isMandatory
-                        ? "#fcd34d"
+                        ? "#e0b77c"
                         : isEndpoint
-                          ? "#67e8f9"
+                          ? "#fafafa"
                           : node.isMajorStop
-                            ? "#cbd5e1"
-                            : "#7c95b3"
+                            ? "#d4d4d8"
+                            : "#71717a"
                     }
-                    fontSize={isMandatory || isEndpoint ? "10.5" : "9.2"}
+                    fontSize={isMandatory || isEndpoint ? "10" : "8.6"}
                     fontWeight={isMandatory || isEndpoint ? "600" : "500"}
                     style={{
                       paintOrder: "stroke",
-                      stroke: "#071422",
+                      stroke: "#0c0c0e",
                       strokeWidth: "3px",
                       strokeLinejoin: "round",
                     }}
@@ -569,7 +656,7 @@ export default function PunoVectorMap({
             );
           })}
 
-          {/* Animated Combis / Colectivos */}
+          {/* Animated Combis / Colectivos following exact road curves */}
           {vehicles.map((v) => {
             const isSelected = selectedRouteId === v.routeId;
             const hiddenByFilter = Boolean(selectedRouteId) && !isSelected;
@@ -577,7 +664,7 @@ export default function PunoVectorMap({
               <g
                 key={v.id}
                 transform={`translate(${v.x} ${v.y}) rotate(${v.angleDeg})`}
-                opacity={hiddenByFilter ? 0.22 : 1}
+                opacity={hiddenByFilter ? 0.2 : 1}
                 data-interactive="true"
                 className="cursor-pointer"
                 onClick={(e) => {
@@ -586,24 +673,27 @@ export default function PunoVectorMap({
                 }}
               >
                 <rect
-                  x={-7}
-                  y={-4.2}
-                  width={14}
-                  height={8.4}
-                  rx={2.6}
-                  fill={v.wasRedirected && simulation.config.algorithmEnabled ? "#22d3ee" : v.color}
-                  stroke="#04101d"
+                  x={-6.5}
+                  y={-3.8}
+                  width={13}
+                  height={7.6}
+                  rx={2.4}
+                  fill={
+                    v.wasRedirected && simulation.config.algorithmEnabled
+                      ? "#f4f4f5"
+                      : v.color
+                  }
+                  stroke="#09090b"
                   strokeWidth="1.3"
                 />
-                {/* Windshield indicator showing direction */}
-                <rect x={2.6} y={-2.8} width={2.5} height={5.6} rx={0.8} fill="#08121e" />
+                <rect x={2.4} y={-2.5} width={2.3} height={5} rx={0.7} fill="#18181b" />
                 {isSelected && (
                   <circle
-                    r={12}
+                    r={11}
                     fill="none"
-                    stroke="#22d3ee"
-                    strokeWidth="1.5"
-                    opacity="0.7"
+                    stroke="#f4f4f5"
+                    strokeWidth="1.2"
+                    opacity="0.65"
                   />
                 )}
               </g>
@@ -612,23 +702,23 @@ export default function PunoVectorMap({
         </g>
       </svg>
 
-      {/* Top-Left Zoom Controls */}
-      <div className="absolute bottom-4 left-4 z-10 flex items-center gap-1 rounded-lg border border-[#223752] bg-[#0c1828]/90 p-1 backdrop-blur-md">
+      {/* Bottom-Left Monochrome Zoom Pill */}
+      <div className="absolute bottom-4 left-4 z-10 flex items-center gap-0.5 rounded-full border border-white/[0.1] bg-[#141417]/90 p-1 shadow-xl backdrop-blur-xl">
         <button
           type="button"
-          onClick={() => setZoom((z) => Math.min(2.8, Number((z * 1.2).toFixed(2))))}
-          className="rounded px-2.5 py-1 font-mono text-xs text-slate-200 hover:bg-[#192c46]"
+          onClick={() => setZoom((z) => Math.min(3.2, Number((z * 1.2).toFixed(2))))}
+          className="rounded-full px-2.5 py-1 font-mono text-xs text-zinc-200 transition-colors hover:bg-white/[0.08]"
           aria-label="Acercar mapa"
         >
           +
         </button>
-        <span className="px-1.5 font-mono text-[11px] text-slate-400 tabular-nums">
+        <span className="px-1.5 font-mono text-[11px] text-zinc-400 tabular-nums">
           {Math.round(zoom * 100)}%
         </span>
         <button
           type="button"
           onClick={() => setZoom((z) => Math.max(0.85, Number((z / 1.2).toFixed(2))))}
-          className="rounded px-2.5 py-1 font-mono text-xs text-slate-200 hover:bg-[#192c46]"
+          className="rounded-full px-2.5 py-1 font-mono text-xs text-zinc-200 transition-colors hover:bg-white/[0.08]"
           aria-label="Alejar mapa"
         >
           -
@@ -639,68 +729,68 @@ export default function PunoVectorMap({
             setZoom(1);
             setPan({ x: 0, y: 0 });
           }}
-          className="ml-1 rounded border-l border-[#223752] px-2.5 py-1 text-[11px] text-slate-300 hover:bg-[#192c46]"
+          className="ml-0.5 rounded-full border-l border-white/[0.08] px-3 py-1 text-[11px] text-zinc-300 transition-colors hover:bg-white/[0.08]"
         >
           Centrar
         </button>
       </div>
 
-      {/* Floating Legend Bottom-Right */}
-      <div className="pointer-events-none absolute right-4 bottom-4 z-10 hidden flex-wrap items-center gap-3 rounded-lg border border-[#223752] bg-[#0c1828]/90 px-3 py-2 text-[11px] text-slate-300 backdrop-blur-md sm:flex">
+      {/* Bottom-Right Subtle Legend */}
+      <div className="pointer-events-none absolute right-4 bottom-4 z-10 hidden flex-wrap items-center gap-3.5 rounded-full border border-white/[0.08] bg-[#141417]/90 px-4 py-2 text-[11px] text-zinc-300 shadow-xl backdrop-blur-xl sm:flex">
         <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Fluido (A-B)
+          <span className="h-2 w-2 rounded-full bg-[#4d8f6e]" /> Fluido (A–B)
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-amber-400" /> Alerta (C-D)
+          <span className="h-2 w-2 rounded-full bg-[#c2924e]" /> Alerta (C–D)
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-red-500" /> Crítico / Cierre (E-F)
+          <span className="h-2 w-2 rounded-full bg-[#bd4f57]" /> Crítico / Cierre (E–F)
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-1 w-4 rounded bg-cyan-400" /> Ruta redirigida
+          <span className="h-0.5 w-4 rounded bg-[#739cc7]" /> Ruta redirigida
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-1 w-4 border-t-2 border-dashed border-rose-400" /> Ruta original
+          <span className="h-0.5 w-4 border-t-2 border-dashed border-[#c4545c]" /> Original
         </span>
       </div>
 
       {/* Hover Edge Telemetry Popover */}
       {activeHoveredState && (
-        <div className="pointer-events-none absolute top-4 left-4 z-20 max-w-xs rounded-lg border border-[#2c4668] bg-[#0c1828]/95 px-3.5 py-2.5 shadow-xl backdrop-blur-md">
+        <div className="pointer-events-none absolute top-4 left-4 z-20 max-w-xs rounded-2xl border border-white/[0.12] bg-[#141417]/95 px-4 py-3 shadow-2xl backdrop-blur-xl">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-xs font-semibold text-slate-100">
+            <p className="text-xs font-semibold text-zinc-100">
               {activeHoveredState.streetName}
             </p>
             <span
-              className="rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold"
+              className="rounded-md px-1.5 py-0.5 font-mono text-[11px] font-semibold"
               style={{
-                backgroundColor: `${getLosColor(activeHoveredState.los)}25`,
+                backgroundColor: `${getLosColor(activeHoveredState.los)}24`,
                 color: getLosColor(activeHoveredState.los),
               }}
             >
               LOS {activeHoveredState.los}
             </span>
           </div>
-          <div className="mt-1.5 grid grid-cols-3 gap-2 font-mono text-[11px] text-slate-300 tabular-nums">
+          <div className="mt-2 grid grid-cols-3 gap-2 font-mono text-[11px] text-zinc-200 tabular-nums">
             <div>
-              <span className="block text-[10px] text-slate-400">Saturación</span>
+              <span className="block font-sans text-[10px] text-zinc-500">Saturación</span>
               {Math.round(activeHoveredState.saturationRatio * 100)}%
             </div>
             <div>
-              <span className="block text-[10px] text-slate-400">Velocidad</span>
+              <span className="block font-sans text-[10px] text-zinc-500">Velocidad</span>
               {activeHoveredState.currentSpeedKmh} km/h
             </div>
             <div>
-              <span className="block text-[10px] text-slate-400">Flujo</span>
+              <span className="block font-sans text-[10px] text-zinc-500">Flujo</span>
               {activeHoveredState.volumeVehPerHour} v/h
             </div>
           </div>
           {activeHoveredState.activeIncidentTitles.length > 0 && (
-            <p className="mt-1.5 text-[11px] text-amber-300">
+            <p className="mt-2 text-[11px] text-[#deb578]">
               {activeHoveredState.activeIncidentTitles[0]}
             </p>
           )}
-          <p className="mt-1 text-[10px] text-slate-400">
+          <p className="mt-1.5 text-[10px] text-zinc-500">
             Clic en el tramo para inspeccionar o inyectar incidente
           </p>
         </div>
@@ -708,39 +798,53 @@ export default function PunoVectorMap({
 
       {/* Selected Route Floating Pill */}
       {selectedRoute && (
-        <div className="absolute top-4 right-4 z-20 max-w-sm rounded-lg border border-cyan-500/35 bg-[#0c1828]/95 px-3.5 py-2.5 shadow-xl backdrop-blur-md">
+        <div className="absolute top-4 right-4 z-20 max-w-sm rounded-2xl border border-white/[0.12] bg-[#141417]/95 px-4 py-3 shadow-2xl backdrop-blur-xl">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 font-mono text-xs font-semibold text-cyan-300">
+              <span className="rounded-md bg-white/[0.1] px-2 py-0.5 font-mono text-xs font-semibold text-zinc-100">
                 {selectedRoute.rtuCode}
               </span>
-              <span className="text-xs font-medium text-slate-100">
+              <span className="text-xs font-medium text-zinc-300">
                 {getRouteClassShort(selectedRoute.routeClass)}
               </span>
             </div>
             <button
               type="button"
               onClick={() => onSelectRoute(null)}
-              className="text-xs text-slate-400 hover:text-slate-100"
+              className="text-xs text-zinc-400 transition-colors hover:text-zinc-100"
             >
               Ver todas
             </button>
           </div>
-          <p className="mt-1 text-[11px] leading-snug text-slate-300">
+          <p className="mt-1.5 text-[11px] leading-snug text-zinc-300">
             {selectedRoute.strategyLabel}
           </p>
-          <div className="mt-1.5 flex items-center gap-3 font-mono text-[11px] tabular-nums">
-            <span className="text-rose-300">
+          <div className="mt-2 flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums">
+            <span className="text-[#e3868d]">
               Antes: {selectedRoute.originalTimeMin} min
             </span>
-            <span className="text-cyan-300">
-              Ahora: {selectedRoute.activeTimeMin} min
+            <span className="text-zinc-100">
+              Ahora: {selectedRoute.activeTimeMin} min ({selectedRoute.activeDistanceKm} km)
             </span>
             {selectedRoute.timeSavedMin > 0 && (
-              <span className="font-semibold text-emerald-400">
+              <span className="font-semibold text-[#8cc4a6]">
                 -{selectedRoute.timeSavedMin} min
               </span>
             )}
+          </div>
+          <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-white/[0.08] pt-2">
+            <span className="truncate text-[10px] text-zinc-500">
+              Trazado real OSM · Escala geográfica
+            </span>
+            <a
+              href={selectedRoute.googleMapsActiveUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex shrink-0 items-center gap-1 rounded-md border border-white/[0.12] bg-white/[0.06] px-2 py-1 text-[10px] font-medium text-zinc-100 transition-colors hover:bg-white/[0.14]"
+            >
+              Google Maps
+              <ExternalLink className="h-3 w-3" />
+            </a>
           </div>
         </div>
       )}

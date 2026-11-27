@@ -8,13 +8,14 @@ description: >-
 
 # UI Polish & Visual Craft Checklist
 
-## Aesthetic Direction — "Altiplano Civic Command"
-- **Palette**: Deep slate-obsidian map canvas (`#090e1a` / `#0f172a`) paired with crisp alpine-lake cyan (`#06b6d4` / `#22d3ee`), solar Andean amber (`#f59e0b`), and semantic traffic telemetry (Emerald `#10b981` LOS A-B, Amber `#f59e0b` LOS C-D, Crimson `#ef4444` LOS E-F, Violet/Cyan `#38bdf8` Redirected Corridor).
-- **Typography**: Distinctive geometric display font (`Space Grotesk` or `Outfit`) for headers and KPIs, clean `Plus Jakarta Sans` for UI copy, and `JetBrains Mono` for coordinates, RTU route codes, LOS badges, timestamps, and algorithm telemetry (`tabular-nums`).
-- **Map-First Spatial Hierarchy**: Keep the Puno geospatial simulation viewport dominant (`>= 65%` of workspace area on desktop), with crisp translucent control surfaces (`backdrop-blur-md`) and zero visual clutter.
+## Aesthetic Direction — "Mobbin Matte Obsidian Dark (Zero Neon)"
+- **Surface Elevation Ladder**: Pure neutral charcoal/graphite layers (`#0A0A0B` base canvas, `#121214` primary surface, `#1A1A1E` elevated panel, `#0E0E10` sunken input/table) separated by crisp translucent hairlines (`rgba(255,255,255,0.07)` to `0.14`). Never use neon glows, glowing SVG drop shadows, or cyberpunk blue-black tints.
+- **Monochrome Interactive Controls**: Primary actions use matte off-white (`#F4F4F5` with `#09090B` ink), pill-shaped navigation bars, and subtle zinc-hover surfaces (`#222227`).
+- **Muted Architectural Telemetry**: Communicate traffic states with calm, desaturated pigments (Sage `#4D8F6E` LOS A–B, Olive `#93945F` LOS C, Warm Ochre `#C2924E` LOS D, Terracotta `#C4714D` LOS E, Matte Carmine `#BD4F57` LOS F / closed, Steel Blue `#739CC7` + Ivory trace for redirected corridors).
+- **Typography**: `Plus Jakarta Sans` with tight editorial tracking for headings and crisp sentence-case copy; `JetBrains Mono` strictly for numeric KPIs, RTU route codes, LOS badges, and timestamps (`tabular-nums`).
 
 ## Polish Verification Rules
 1. Every numeric metric (speed, minutes, saturation %, vehicle counts) must use `tabular-nums` so live simulation updates never cause layout jitter.
-2. All interactive states (hover, active route, selected congestion zone, play/pause simulation) must have clear visual feedback and accessible contrast (WCAG AA+).
+2. All interactive states (hover, active route, selected congestion zone, play/pause simulation) must have subtle luminance transitions and WCAG AA+ contrast.
 3. Charts, calendar heatmaps, and tables must degrade gracefully on smaller viewports without horizontal page overflow.
 4. Keep application branding centralized in `src/lib/brand.ts` so the final project name can be updated in one place once decided.

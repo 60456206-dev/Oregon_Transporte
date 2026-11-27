@@ -34,7 +34,7 @@ export default function RootLayout({
       className={`${plusJakarta.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
-      <body className="bg-[#08121e] text-[#eef4fa] antialiased selection:bg-cyan-500/30 selection:text-cyan-100">
+      <body className="bg-[#0a0a0b] text-[#f4f4f5] antialiased selection:bg-white/15 selection:text-white">
         {children}
       </body>
     </html>

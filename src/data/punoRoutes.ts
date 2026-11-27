@@ -2,10 +2,11 @@ import { CombiRouteDefinition } from "@/types/traffic";
 
 /**
  * Flota representativa de vehículos menores (combis M2 y colectivos) basada en
- * empresas reales del Plan Regulador de Rutas de la Municipalidad Provincial de Puno (MPP).
+ * empresas reales del Plan Regulador de Rutas de la Municipalidad Provincial de Puno (MPP)
+ * y recorridos reales transitables en Google Maps / OpenStreetMap (excluyendo Jr. Lima peatonal).
  *
  * Incluye las 3 clases que demuestra el algoritmo diferenciado por paradas:
- * 1. ruta_larga: recorridos periferia-periferia (Alto Puno <-> Salcedo / Jayllihuaya) sin paradas obligatorias en el Cercado.
+ * 1. ruta_larga: recorridos periferia-periferia (Alto Puno ↔ Salcedo / Jayllihuaya) sin paradas obligatorias en el Cercado.
  * 2. ruta_intermedia: conectan hubs estructurales (UNA Puno, Terminal Terrestre, Chanu Chanu).
  * 3. ruta_corta: rutas locales con paradas obligatorias en mercados, Hospital Regional y Cercado.
  */
@@ -14,9 +15,9 @@ export const INITIAL_COMBI_ROUTES: CombiRouteDefinition[] = [
     id: "rtu-12",
     rtuCode: "RTU-12",
     companyName: "E.T. La Joya del Sur S.A.C.",
-    routeLabel: "Alto Puno ↔ Salcedo (Expresa Larga)",
+    routeLabel: "Alto Puno ↔ UNA ↔ Salcedo (Expresa Larga)",
     routeClass: "ruta_larga",
-    color: "#38bdf8",
+    color: "#739cc7",
     originNodeId: "alto_puno",
     destinationNodeId: "salcedo_tepro",
     mandatoryStops: ["una_puno"],
@@ -32,19 +33,21 @@ export const INITIAL_COMBI_ROUTES: CombiRouteDefinition[] = [
       "mercado_laykakota",
       "av_ejercito_norte",
       "chanu_chanu",
+      "costanera_salcedo",
       "salcedo_tepro",
     ],
     fleetUnitsPerHour: 68,
     vehicleType: "Combi M2",
-    notes: "Ruta larga interzonal: suele cruzar innecesariamente Av. El Sol pese a no tener paradas obligatorias en el Cercado.",
+    notes:
+      "Ruta larga real Alto Puno–Salcedo: tradicionalmente cruza Av. El Sol completa pese a no requerir paradas en el Cercado; desviable 100% por Av. Costanera hasta Óvalo Salcedo.",
   },
   {
     id: "rtu-07",
     rtuCode: "RTU-07",
     companyName: "E.T. Roma S.C.R.L.T.D.A.",
-    routeLabel: "Alto Puno ↔ Jayllihuaya (Troncal Larga)",
+    routeLabel: "Alto Puno ↔ Terminal ↔ Jayllihuaya (Troncal Larga)",
     routeClass: "ruta_larga",
-    color: "#0ea5e9",
+    color: "#88aacb",
     originNodeId: "alto_puno",
     destinationNodeId: "jayllihuaya",
     mandatoryStops: ["terminal_terrestre"],
@@ -61,12 +64,13 @@ export const INITIAL_COMBI_ROUTES: CombiRouteDefinition[] = [
       "terminal_terrestre",
       "av_ejercito_norte",
       "chanu_chanu",
-      "salcedo_tepro",
+      "costanera_salcedo",
       "jayllihuaya",
     ],
     fleetUnitsPerHour: 62,
     vehicleType: "Combi M2",
-    notes: "Conecta extremos norte y sur; cuando el centro se satura puede circunvalar por Circunvalación Oeste o Costanera hacia el Terminal.",
+    notes:
+      "Conecta extremos norte y sur pasando por Terminal Terrestre; en horas punta puede circunvalar por Av. Circunvalación o Av. Costanera y salir directo por Panamericana Sur.",
   },
   {
     id: "rtu-03",
@@ -74,7 +78,7 @@ export const INITIAL_COMBI_ROUTES: CombiRouteDefinition[] = [
     companyName: "E.T. 8 de Setiembre S.C.R.L.",
     routeLabel: "Circunvalación Norte ↔ Salcedo (Larga)",
     routeClass: "ruta_larga",
-    color: "#22d3ee",
+    color: "#6b93b8",
     originNodeId: "circunvalacion_norte",
     destinationNodeId: "salcedo_tepro",
     mandatoryStops: [],
@@ -88,11 +92,13 @@ export const INITIAL_COMBI_ROUTES: CombiRouteDefinition[] = [
       "terminal_terrestre",
       "av_ejercito_norte",
       "chanu_chanu",
+      "costanera_salcedo",
       "salcedo_tepro",
     ],
     fleetUnitsPerHour: 54,
     vehicleType: "Combi M2",
-    notes: "Sin paradas céntricas obligatorias; candidata inmediata a redirección total por Av. Circunvalación Oeste-Sur o Av. Costanera.",
+    notes:
+      "Sin paradas céntricas obligatorias; candidata inmediata a redirección troncal directa por Av. Circunvalación Oeste-Sur hasta Av. El Ejército y Óvalo Salcedo.",
   },
   {
     id: "rtu-04",
@@ -100,7 +106,7 @@ export const INITIAL_COMBI_ROUTES: CombiRouteDefinition[] = [
     companyName: "Master Trans Puno S.A.",
     routeLabel: "UNA Puno ↔ Terminal Terrestre ↔ Chanu Chanu",
     routeClass: "ruta_intermedia",
-    color: "#f59e0b",
+    color: "#c89452",
     originNodeId: "una_puno",
     destinationNodeId: "chanu_chanu",
     mandatoryStops: ["estadio_torres_belon", "terminal_terrestre"],
@@ -118,7 +124,8 @@ export const INITIAL_COMBI_ROUTES: CombiRouteDefinition[] = [
     ],
     fleetUnitsPerHour: 74,
     vehicleType: "Combi M2",
-    notes: "Alta demanda estudiantil universitaria conectando campus UNA Puno con el Terminal y Chanu Chanu.",
+    notes:
+      "Alta demanda estudiantil universitaria conectando campus UNA Puno con Estadio Belón, Terminal Terrestre y Chanu Chanu.",
   },
   {
     id: "rtu-05",
@@ -126,7 +133,7 @@ export const INITIAL_COMBI_ROUTES: CombiRouteDefinition[] = [
     companyName: "E.T. El Balserito S.A.",
     routeLabel: "UNA Puno ↔ Mercado Laykakota ↔ Chanu Chanu",
     routeClass: "ruta_intermedia",
-    color: "#fb923c",
+    color: "#ba8356",
     originNodeId: "una_puno",
     destinationNodeId: "chanu_chanu",
     mandatoryStops: ["mercado_laykakota"],
@@ -143,7 +150,8 @@ export const INITIAL_COMBI_ROUTES: CombiRouteDefinition[] = [
     ],
     fleetUnitsPerHour: 60,
     vehicleType: "Minibús Urbano",
-    notes: "Atiende Mercado Laykakota; puede rodear bloqueos de Av. El Sol bajando por Costanera o Av. La Torre Sur.",
+    notes:
+      "Atiende Mercado Laykakota; cuando cierra Av. El Sol (Feria Sabatina), rodea por Av. Costanera y Jr. Banchero Rossi o por Jr. Tacna y Óvalo Dante Nava.",
   },
   {
     id: "rtu-01",
@@ -151,7 +159,7 @@ export const INITIAL_COMBI_ROUTES: CombiRouteDefinition[] = [
     companyName: "E.T. Hnos. Ancco S.R.L.",
     routeLabel: "Bellavista ↔ Mdo. Central ↔ Hospital ↔ Laykakota",
     routeClass: "ruta_corta",
-    color: "#c084fc",
+    color: "#a194ba",
     originNodeId: "mercado_bellavista",
     destinationNodeId: "mercado_laykakota",
     mandatoryStops: ["mercado_central", "hospital_butron"],
@@ -166,7 +174,8 @@ export const INITIAL_COMBI_ROUTES: CombiRouteDefinition[] = [
     ],
     fleetUnitsPerHour: 78,
     vehicleType: "Colectivo Urbano",
-    notes: "Ruta local de paradas estrictas: debe servir Mercado Central y Hospital Regional buscando colectoras libres.",
+    notes:
+      "Ruta local de paradas estrictas: sirve Mercado Central y Hospital Regional buscando colectoras vehiculares libres (Jr. Tacna / Jr. Ricardo Palma).",
   },
   {
     id: "rtu-02",
@@ -174,7 +183,7 @@ export const INITIAL_COMBI_ROUTES: CombiRouteDefinition[] = [
     companyName: "E.T. Cristo Morado S.A.",
     routeLabel: "Arco Deustua ↔ Plaza de Armas ↔ Mdo. Unión ↔ Terminal",
     routeClass: "ruta_corta",
-    color: "#e879f9",
+    color: "#b497ad",
     originNodeId: "arco_deustua",
     destinationNodeId: "terminal_terrestre",
     mandatoryStops: ["plaza_armas", "mercado_union"],
@@ -190,7 +199,8 @@ export const INITIAL_COMBI_ROUTES: CombiRouteDefinition[] = [
     ],
     fleetUnitsPerHour: 64,
     vehicleType: "Colectivo Urbano",
-    notes: "Circuito céntrico institucional y comercial; requiere micro-desvíos locales cuando Jr. Lima o Av. El Sol colapsan.",
+    notes:
+      "Circuito céntrico real bordeando el Paseo Peatonal Jr. Lima por Jr. Deza, Jr. Moquegua y Jr. Puno; ejecuta micro-desvíos si colapsa Óvalo Castilla o Bolívar.",
   },
   {
     id: "rtu-15",
@@ -198,7 +208,7 @@ export const INITIAL_COMBI_ROUTES: CombiRouteDefinition[] = [
     companyName: "E.T. Nuevo Horizonte Puno",
     routeLabel: "Parque Pino ↔ Hospital Regional ↔ Terminal Terrestre",
     routeClass: "ruta_corta",
-    color: "#a855f7",
+    color: "#8f92b3",
     originNodeId: "parque_pino",
     destinationNodeId: "terminal_terrestre",
     mandatoryStops: ["av_la_torre_centro", "hospital_butron"],
@@ -206,12 +216,14 @@ export const INITIAL_COMBI_ROUTES: CombiRouteDefinition[] = [
       "parque_pino",
       "mercado_central",
       "av_la_torre_centro",
+      "jr_tacna_centro",
       "hospital_butron",
       "mercado_laykakota",
       "terminal_terrestre",
     ],
     fleetUnitsPerHour: 56,
     vehicleType: "Colectivo Urbano",
-    notes: "Alta rotación de pasajeros cortos entre zona escolar de Av. La Torre, Hospital y Terminal.",
+    notes:
+      "Alta rotación de pasajeros entre Parque Pino, eje escolar Jr. Tacna / Puno, Hospital Regional y Terminal Terrestre.",
   },
 ];
