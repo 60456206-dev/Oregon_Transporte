@@ -1,0 +1,109 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+:root {
+  --bg-canvas: #08121e;
+  --bg-surface: #0e1a2b;
+  --bg-elevated: #14243a;
+  --border-subtle: #20344f;
+  --border-strong: #2e486b;
+  --ink-primary: #eef4fa;
+  --ink-secondary: #98aec8;
+  --accent-cyan: #22d3ee;
+  --accent-amber: #f59e0b;
+  --lake-navy: #07192b;
+}
+
+@theme inline {
+  --font-sans: var(--font-sans), "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom sleek dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0b1624;
+}
+::-webkit-scrollbar-thumb {
+  background: #243a56;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #35547a;
+}
+
+/* Leaflet overrides for dark cartographic aesthetic */
+.leaflet-container {
+  background: #071626 !important;
+  font-family: var(--font-sans), system-ui, sans-serif !important;
+}
+.leaflet-control-attribution {
+  background: rgba(8, 18, 30, 0.78) !important;
+  color: #8ba2bd !important;
+  font-size: 10px !important;
+}
+.leaflet-control-attribution a {
+  color: #38bdf8 !important;
+}
+.leaflet-popup-content-wrapper {
+  background: #0e1a2b !important;
+  color: #eef4fa !important;
+  border: 1px solid #243a56;
+  border-radius: 10px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55) !important;
+}
+.leaflet-popup-tip {
+  background: #0e1a2b !important;
+}
+
+@keyframes pulseRadar {
+  0% {
+    opacity: 0.85;
+    transform: scale(0.95);
+  }
+  70% {
+    opacity: 0.15;
+    transform: scale(1.65);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.85);
+  }
+}
+
+.radar-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: pulseRadar 2s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
+}
+
+@keyframes dashFlow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+.animated-route-flow {
+  animation: dashFlow 1.1s linear infinite;
+}
