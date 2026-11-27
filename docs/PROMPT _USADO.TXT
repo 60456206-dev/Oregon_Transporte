@@ -1,0 +1,10 @@
+ holaestoy construyendo una aplcion web para la gestion de trafico en la uidad de puno, la problematica a
+  abordar es que en ciertas fechas y horarios la congestion vehicualr aumetna significativamente por vehiculos
+  menorsllamando colectivoso combis la soucion es que medainte de una algorimo buscar las zonass
+  desconjestioanar latua o crar ruatas alternas para los vehiculos segun las susua pradsa que hagan ejemplo un
+  vehiculo que teng aun ruta larga debe tomar ruata diferentes a las que no lastoma, para ello reliza un
+  inestigacion porfudno sobre datos hsitorico de datos en un puno, para tnr un crnogoramde fechas,ademas de ello
+  se debe ponder insertar datos con hy pdrmi hacer una simualcion de como la detectar una y cmo genra ua
+  redreccion enen su camino o ruta del vehiculo manooe so es le obejtuov para el frontes usa next jsentro otors
+  ademad de llo bsuca skill de fonted para simalcio y presntacione de la aplciaion web el caul  va a llamr el
+  nombre aun esta pendiente, no iolvdei buar e implementar skill realionados al tema
